@@ -5,7 +5,8 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.4.1+42
 
 environment:
-  sdk: '>=3.0.2 <4.0.0'
+  sdk: '>=3.13.7 <4.0.0'
+  flutter: '>=3.47.9'
 
 dependencies:
   flutter:
