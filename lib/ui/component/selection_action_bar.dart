@@ -8,6 +8,7 @@ class SelectionActionBar extends StatelessWidget {
   final VoidCallback? onRepeat;
   final VoidCallback? onExport;
   final VoidCallback? onDelete;
+  final VoidCallback? onCancel;
 
   ///全选/取消全选回调，为 null 时不显示全选按钮
   final VoidCallback? onSelectAll;
@@ -21,6 +22,7 @@ class SelectionActionBar extends StatelessWidget {
       this.onRepeat,
       this.onExport,
       this.onDelete,
+      this.onCancel,
       this.onSelectAll,
       this.visibleCount});
 
@@ -34,9 +36,7 @@ class SelectionActionBar extends StatelessWidget {
           const SizedBox(width: 8),
           if (onSelectAll != null)
             _SelectAllButton(
-                selectionController: selectionController,
-                visibleCount: visibleCount,
-                onPressed: onSelectAll!),
+                selectionController: selectionController, visibleCount: visibleCount, onPressed: onSelectAll!),
           _SelectLabel(selectionController: selectionController),
           const Spacer(),
           if (onRepeat != null)
@@ -53,6 +53,7 @@ class SelectionActionBar extends StatelessWidget {
 
   void _onCancel() {
     selectionController.clear();
+    onCancel?.call();
   }
 }
 
