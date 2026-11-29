@@ -28,6 +28,12 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
 
   final ByteBuf buffer = ByteBuf();
 
+  // TLS close_notify 不会单独触发 Dart SecureSocket 的 onDone。总超时只作为
+  // 有界等待的兜底；它不是空闲超时，后续数据不会延长截止时间。
+  static const Duration closeDelimitedResponseTimeout = Duration(seconds: 30);
+  Timer? _closeDelimitedTimer;
+  bool _finishingCloseDelimitedBody = false;
+
   //h2 stream dependency Sequential exec
   SequentialTaskQueue taskQueue = SequentialTaskQueue();
 
@@ -37,6 +43,8 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
   final Set<Completer<void>> _pendingReads = {};
 
   void handle(Decoder decoder, Encoder encoder, ChannelHandler handler) {
+    _closeDelimitedTimer?.cancel();
+    _closeDelimitedTimer = null;
     this.encoder = encoder;
     this.decoder = decoder;
     this.handler = handler;
@@ -118,12 +126,22 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
         return;
       }
 
+      if (_finishingCloseDelimitedBody) {
+        logger.w("[$channel] drop data received while finalizing timed out close-delimited response");
+        buffer.clear();
+        return;
+      }
+
       var decodeResult = decoder.decode(channelContext, buffer);
 
       //If the body does not support parsing, forward directly
       if (decodeResult.supportedParse == false) {
         notSupportedForward(channelContext, channel, decodeResult);
         return;
+      }
+
+      if (decoder is CloseDelimitedBodyFinalizer) {
+        _armCloseDelimitedTimeout(channelContext, channel);
       }
 
       if (decodeResult.forward != null) {
@@ -220,6 +238,61 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
     }
   }
 
+  void _armCloseDelimitedTimeout(ChannelContext channelContext, Channel channel) {
+    if (_finishingCloseDelimitedBody) return;
+    final decoder = this.decoder as CloseDelimitedBodyFinalizer;
+    if (!decoder.awaitingCloseDelimitedBody || !identical(channel, channelContext.serverChannel) || !channel.isSsl) {
+      _closeDelimitedTimer?.cancel();
+      _closeDelimitedTimer = null;
+      return;
+    }
+    _closeDelimitedTimer ??= Timer(closeDelimitedResponseTimeout, () {
+      _onCloseDelimitedTimeout(channelContext, channel);
+    });
+  }
+
+  Future<void> _onCloseDelimitedTimeout(ChannelContext channelContext, Channel channel) async {
+    _closeDelimitedTimer = null;
+    if (channelContext.clientChannel?.isClosed == true) {
+      channel.close();
+      return;
+    }
+    if (decoder is! CloseDelimitedBodyFinalizer ||
+        !(decoder as CloseDelimitedBodyFinalizer).awaitingCloseDelimitedBody ||
+        !identical(channel, channelContext.serverChannel)) {
+      return;
+    }
+
+    _finishingCloseDelimitedBody = true;
+    final pending = Completer<void>();
+    _pendingReads.add(pending);
+    logger.w("[$channel] close-delimited response exceeded $closeDelimitedResponseTimeout, "
+        "deliver received body and close upstream");
+    try {
+      await _finishCloseDelimitedBody(channelContext, channel);
+    } finally {
+      _finishingCloseDelimitedBody = false;
+      _pendingReads.remove(pending);
+      pending.complete();
+      channel.close();
+    }
+  }
+
+  Future<void> _finishCloseDelimitedBody(ChannelContext channelContext, Channel channel) async {
+    if (decoder is! CloseDelimitedBodyFinalizer) return;
+    var finalized = (decoder as CloseDelimitedBodyFinalizer).finishCloseDelimitedBody();
+    var data = finalized?.data;
+    if (data is! HttpResponse) return;
+
+    _fillMessageMeta(channelContext, channel, data, buffer.length);
+    buffer.clear();
+    try {
+      await handler.channelRead(channelContext, channel, data);
+    } catch (error, trace) {
+      onError(channelContext, channel, error, trace: trace);
+    }
+  }
+
   Future<void> prepareRequest(ChannelContext channelContext, Channel channel, HttpRequest data) async {
     channelContext.currentRequest = data;
     data.hostAndPort ??= channelContext.host ?? getHostAndPort(data, ssl: channel.isSsl);
@@ -269,6 +342,8 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
   }
 
   void onError(ChannelContext channelContext, Channel channel, dynamic error, {StackTrace? trace}) {
+    _closeDelimitedTimer?.cancel();
+    _closeDelimitedTimer = null;
     logger.e(
         "[${channelContext.clientChannel?.id}] channelRead error isSsl:${channel.isSsl} client: ${channelContext.clientChannel?.selectedProtocol} server: ${channelContext.serverChannel?.selectedProtocol} ${String.fromCharCodes(buffer.bytes)}",
         error: error,
@@ -392,6 +467,8 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
 
   @override
   channelInactive(ChannelContext channelContext, Channel channel) async {
+    _closeDelimitedTimer?.cancel();
+    _closeDelimitedTimer = null;
     if (identical(channel, channelContext.clientChannel)) channelContext.http2Requests.close();
     await taskQueue.waitForAll();
     //等待正在处理中的读事件完成(例如 HTTP/1.1 响应写回客户端), 避免服务端关闭时提前关闭对端连接导致 socket hang up
@@ -401,18 +478,10 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
 
     // 上游关闭：冲刷被缓冲的 close 定界响应（无 Content-Length / 无 chunked），
     // 使其照常进入响应拦截器链，而不是被 raw relay 绕过（issue #956）。
-    if (identical(channel, channelContext.serverChannel) && decoder is CloseDelimitedBodyFinalizer) {
-      var finalized = (decoder as CloseDelimitedBodyFinalizer).finishCloseDelimitedBody();
-      var data = finalized?.data;
-      if (data is HttpResponse) {
-        _fillMessageMeta(channelContext, channel, data, buffer.length);
-        buffer.clear();
-        try {
-          await handler.channelRead(channelContext, channel, data);
-        } catch (error, trace) {
-          onError(channelContext, channel, error, trace: trace);
-        }
-      }
+    if (identical(channel, channelContext.serverChannel) &&
+        decoder is CloseDelimitedBodyFinalizer &&
+        !_finishingCloseDelimitedBody) {
+      await _finishCloseDelimitedBody(channelContext, channel);
     }
 
     // 注意：此处不要预先把 channel.isOpen 置为 false。
