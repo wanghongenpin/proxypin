@@ -29,6 +29,7 @@ void main() {
   late Map<String, String> settings;
   late List<String> writes;
   String? rejectWrite;
+  String? rejectValue;
   String? rejectRead;
   bool warnOnWrite = false;
 
@@ -39,6 +40,7 @@ void main() {
     writes = [];
     rejectRead = null;
     rejectWrite = null;
+    rejectValue = null;
     warnOnWrite = false;
     backend = LinuxSystemProxy(
       environment: {'HOME': profile.path, 'XDG_CURRENT_DESKTOP': 'GNOME'},
@@ -50,7 +52,9 @@ void main() {
           return ProcessResult(1, 0, '${settings[key]}\n', '');
         }
         writes.add(key);
-        if (key == rejectWrite) return ProcessResult(1, 0, '', 'failed to commit changes');
+        if (key == rejectWrite && (rejectValue == null || args[3] == rejectValue)) {
+          return ProcessResult(1, 0, '', 'failed to commit changes');
+        }
         settings[key] = args[3];
         return ProcessResult(1, 0, '', warnOnWrite ? 'a diagnostic warning' : '');
       },
@@ -162,7 +166,7 @@ void main() {
       if (enabled) settings['$proxy|mode'] = "'manual'";
       final before = Map.of(settings);
       final config = Configuration.fromJson({'port': 0, 'enableSystemProxy': true, 'enableSsl': true})
-        ..externalProxy = (ProxyInfo.of('127.0.0.1', 8123)..enabled = enabled);
+        ..externalProxy = (ProxyInfo.of('upstream.example.test', 8123)..enabled = enabled);
       final server = ProxyServer(config, systemProxy: backend);
       addTearDown(server.stop);
       final listener = await server.start();
@@ -171,14 +175,18 @@ void main() {
       if (enabled) {
         final saved = await backup.readAsString();
         rejectWrite = '$proxy.https|port';
+        rejectValue = '8123';
         await expectLater(server.stop(), throwsStateError);
         expect(server.isRunning, isTrue);
         expect(await backup.readAsString(), saved);
+        expect(settings, before);
         rejectWrite = null;
       }
       await server.stop();
       expect(server.isRunning, isFalse);
       if (enabled) {
+        expect(settings['$proxy.http|host'], "'upstream.example.test'");
+        expect(settings['$proxy.https|host'], "'upstream.example.test'");
         expect(settings['$proxy.http|port'], '8123');
         expect(settings['$proxy.https|port'], '8123');
         expect(settings['$proxy|mode'], "'manual'");
@@ -295,6 +303,63 @@ void main() {
     await server.stop();
     expect(server.isRunning, isFalse);
     expect(writtenKeys, ['ProxyOverride', 'ProxyEnable', 'ProxyEnable']);
+  });
+
+  test('Windows keeps listening after a failed external proxy handoff and retries on stop', () async {
+    const plugin = MethodChannel('proxy_manager');
+    const handoff = MethodChannel('com.proxypin/windows_proxy');
+    final messenger = binding.defaultBinaryMessenger;
+    var legacyWrites = 0;
+    var rejectHandoff = true;
+    final handoffPorts = <int>[];
+    int? systemPort;
+    messenger.setMockMethodCallHandler(plugin, (call) async {
+      expect(call.method, 'setSystemProxy');
+      // The legacy plugin acknowledges a failed write with a successful reply.
+      if (++legacyWrites == 1) {
+        systemPort = int.parse((call.arguments['url'] as String).split(':').last);
+      }
+      return null;
+    });
+    messenger.setMockMethodCallHandler(handoff, (call) async {
+      expect(call.method, 'handoff');
+      final port = call.arguments as int;
+      handoffPorts.add(port);
+      if (rejectHandoff) throw PlatformException(code: 'proxy_handoff_failed', message: 'WinINet write failed');
+      systemPort = port;
+      return null;
+    });
+    final windows = WindowsSystemProxy(run: (_, _) async => ProcessResult(1, 0, '', ''));
+    final config = Configuration.fromJson({'port': 0, 'enableSystemProxy': true})
+      ..externalProxy = ProxyInfo.of('127.0.0.1', 8123);
+    final server = ProxyServer(config, systemProxy: windows);
+    addTearDown(() async {
+      rejectHandoff = false;
+      try {
+        await server.stop();
+      } finally {
+        messenger.setMockMethodCallHandler(plugin, null);
+        messenger.setMockMethodCallHandler(handoff, null);
+      }
+    });
+
+    final listener = await server.start();
+    final listenerPort = listener.serverSocket.port;
+    await CertificateManager.initCAConfig();
+    expect(systemPort, listenerPort);
+    await expectLater(server.stop(), throwsA(isA<PlatformException>()));
+    expect(systemPort, listenerPort);
+    expect(server.isRunning, isTrue);
+    final socket = await Socket.connect('127.0.0.1', listenerPort);
+    socket.destroy();
+
+    rejectHandoff = false;
+    await server.stop();
+    expect(systemPort, 8123);
+    expect(server.isRunning, isFalse);
+    await server.stop();
+    expect(legacyWrites, 1);
+    expect(handoffPorts, [8123, 8123]);
   });
 
   test('an immediate stop waits for startup and restores the system proxy', () async {
@@ -414,6 +479,17 @@ void main() {
       final [schema, name] = key.split('|');
       expect(await getGnome(schema, name), value);
     }
+    expect(realBackup.existsSync(), isFalse);
+
+    await kde.enable(9099, true);
+    await kde.handoff('upstream.example.test', 8123, true);
+    final handedOff = await configFile.readAsString();
+    expect(handedOff, contains('httpProxy=http://upstream.example.test:8123'));
+    expect(handedOff, contains('httpsProxy=http://upstream.example.test:8123'));
+    expect(await getGnome('$proxy.http', 'host'), "'upstream.example.test'");
+    expect(await getGnome('$proxy.https', 'host'), "'upstream.example.test'");
+    expect(await getGnome('$proxy.http', 'port'), '8123');
+    expect(await getGnome('$proxy.https', 'port'), '8123');
     expect(realBackup.existsSync(), isFalse);
   }, skip: Platform.environment['PROXYPIN_TEST_REAL_DESKTOP_PROXY'] != '1');
 

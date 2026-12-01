@@ -17,6 +17,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:proxypin/network/channel/host_port.dart';
 import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/utils/ip.dart';
@@ -346,6 +347,7 @@ class WindowsSystemProxy extends SystemProxy {
   WindowsSystemProxy({Future<ProcessResult> Function(String, List<String>)? run}) : _runProcess = run ?? Process.run;
 
   final Future<ProcessResult> Function(String, List<String>) _runProcess;
+  static const _handoffChannel = MethodChannel('com.proxypin/windows_proxy');
 
   @override
   Future<void> _setSystemProxy(int port, bool sslSetting, String proxyPassDomains) async {
@@ -356,6 +358,12 @@ class WindowsSystemProxy extends SystemProxy {
       '127.0.0.1',
       port,
     );
+  }
+
+  Future<void> handoff(int port, String proxyPassDomains) async {
+    await _setProxyPassDomains(proxyPassDomains);
+    // The plugin reports success even when a WinINet connection write fails.
+    await _handoffChannel.invokeMethod<void>('handoff', port);
   }
 
   ///设置windows代理是否启用
@@ -605,11 +613,11 @@ class LinuxSystemProxy extends SystemProxy {
     }
     await _saveBackup(file, {'gsettings': await _snapshotGSettings(), if (_isKde) 'kioslaverc': await _snapshotKio()});
 
-    await _applyWithBackup(file, port, sslSetting, handoff: false);
+    await _applyWithBackup(file, '127.0.0.1', port, sslSetting, handoff: false);
   }
 
-  /// Transfer ownership to the configured external loopback proxy.
-  Future<void> handoff(int port, bool sslSetting) async {
+  /// Transfer ownership to the configured external proxy.
+  Future<void> handoff(String host, int port, bool sslSetting) async {
     final file = _backupFile;
     final snapshot = await _readBackup(file);
     if (snapshot == null) throw StateError('Missing system proxy backup at ${file.path}');
@@ -623,19 +631,27 @@ class LinuxSystemProxy extends SystemProxy {
         if (needsKio) 'kioslaverc': await _snapshotKio(),
       });
     }
-    await _applyWithBackup(file, port, sslSetting, handoff: true);
+    await _applyWithBackup(file, host, port, sslSetting, handoff: true);
   }
 
-  Future<void> _applyWithBackup(File file, int port, bool sslSetting, {required bool handoff}) async {
+  Future<void> _applyWithBackup(File file, String host, int port, bool sslSetting, {required bool handoff}) async {
     try {
+      final endpoint = HostAndPort.host(host, port);
+      final address = endpoint.host;
       if (_isKde) {
-        await _kdeWrite('httpProxy', 'http://127.0.0.1:$port');
-        await _kdeWrite('httpsProxy', sslSetting ? 'http://127.0.0.1:$port' : null);
+        final urlHost = endpoint.isIPv6 && !address.startsWith('[') ? '[$address]' : address;
+        final url = 'http://$urlHost:$port';
+        await _kdeWrite('httpProxy', url);
+        await _kdeWrite('httpsProxy', sslSetting ? url : null);
       }
-      await _gnomeWrite('$_schema.http|host', "'127.0.0.1'");
+      final gnomeHost = address.startsWith('[') && address.endsWith(']')
+          ? address.substring(1, address.length - 1)
+          : address;
+      final value = "'${gnomeHost.replaceAll(r'\', r'\\').replaceAll("'", r"\'")}'";
+      await _gnomeWrite('$_schema.http|host', value);
       await _gnomeWrite('$_schema.http|port', '$port');
       await _gnomeWrite('$_schema.http|enabled', 'true');
-      await _gnomeWrite('$_schema.https|host', sslSetting ? "'127.0.0.1'" : "''");
+      await _gnomeWrite('$_schema.https|host', sslSetting ? value : "''");
       await _gnomeWrite('$_schema.https|port', sslSetting ? '$port' : '0');
       if (_isKde) await _kdeWrite('ProxyType', '1');
       await _gnomeWrite(_mode, "'manual'");

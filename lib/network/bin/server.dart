@@ -194,7 +194,9 @@ class ProxyServer {
     if (_systemProxyActive && handoff && external?.enabled == true) {
       final externalPort = external!.port!;
       if (proxy is LinuxSystemProxy) {
-        await proxy.handoff(externalPort, enableSsl);
+        await proxy.handoff(external.host, externalPort, enableSsl);
+      } else if (proxy is WindowsSystemProxy) {
+        await proxy.handoff(externalPort, configuration.proxyPassDomains);
       } else {
         final ssl = proxy is MacSystemProxy ? _macProxySsl : enableSsl;
         if (proxy is MacSystemProxy && _secureProxyTouched && !ssl) {
