@@ -141,6 +141,8 @@ class X509Utils {
   /// * [extKeyUsage] = The extended key usage definition
   /// * [serialNumber] = The serialnumber. If not set the default will be 1.
   /// * [issuer] = The issuer. If null, the issuer will be the subject of the given csr.
+  /// * [signatureAlgorithm] = The signature algorithm OID to declare and sign with. If null, the
+  /// signature algorithm of [caRoot] is used.
   ///
   static String generateSelfSignedCertificate(
     X509CertificateData caRoot,
@@ -280,9 +282,11 @@ class X509Utils {
       skiSequence.add(ASN1OctetString(octets: ASN1OctetString(octets: ski).encode()));
       extensionTopSequence.add(skiSequence);
 
-      // Add authority key identifier 2.5.29.35, pointing at the CA's key
-      // (omit when the CA key id cannot be derived, rather than writing a wrong one)
-      var aki = _authorityKeyIdentifier(caRoot);
+      // Add authority key identifier 2.5.29.35. keyIdentifier is the issuing
+      // certificate's SKI: the certificate's own key when it signs itself (a
+      // regenerated root), otherwise the SKI of the CA certificate. Omitted
+      // when it cannot be derived, rather than writing a wrong one.
+      var aki = _signedWithSubjectKey(publicKey, privateKey) ? ski : _authorityKeyIdentifier(caRoot);
       if (aki != null) {
         var akiValue = ASN1Sequence();
         akiValue.add(ASN1Object(tag: 0x80)..valueBytes = aki);
@@ -904,10 +908,7 @@ class X509Utils {
     return signature.bytes;
   }
 
-  ///
-  /// Create  the public key ASN1Sequence for the csr.
-  ///
-  /// 公钥 BIT STRING 的内容(RSA RSAPublicKey 的 DER), 用于计算 SKI
+  /// 公钥 BIT STRING 的内容(RSA RSAPublicKey 的 DER), 即证书里的 subjectPublicKey, 用于计算 SKI
   static Uint8List _subjectPublicKeyBytes(RSAPublicKey publicKey) {
     var seq = ASN1Sequence();
     seq.add(ASN1Integer(publicKey.modulus));
@@ -934,11 +935,18 @@ class X509Utils {
     return null;
   }
 
-  /// 从 CA 证书 PEM 计算 AKI (SHA-1 of its subjectPublicKey)
+  /// 签发方的 keyIdentifier: 优先取 CA 证书 SKI 扩展(2.5.29.14)的值, 没有 SKI 时取其 subjectPublicKey 的 SHA-1
+  ///
+  /// 不能一律用公钥哈希: 客户端(如 OpenSSL 的 X509_check_akid)直接比对叶子的 AKI 与 CA 的 SKI,
+  /// 而 SKI 不是公钥 SHA-1 的 CA 并不少见, 不一致会导致建链失败
   static Uint8List? _authorityKeyIdentifier(X509CertificateData caRoot) {
     var pem = caRoot.plain;
     if (pem == null) {
       return null;
+    }
+    var ski = _subjectKeyIdentifierFromPem(pem);
+    if (ski != null) {
+      return ski;
     }
     var publicKeyBytes = subjectPublicKeyBytesFromPem(pem);
     if (publicKeyBytes == null) {
@@ -947,11 +955,54 @@ class X509Utils {
     return CryptoUtils.getHashPlain(publicKeyBytes, algorithmName: 'SHA-1');
   }
 
+  /// 证书是否由自身公钥对应的私钥签名(自签), 此时 AKI 即 SKI
+  static bool _signedWithSubjectKey(RSAPublicKey publicKey, AsymmetricKey privateKey) {
+    Uint8List signerKeyBytes;
+    try {
+      signerKeyBytes = CryptoUtils.publicKeyBytes(privateKey);
+    } catch (_) {
+      return false;
+    }
+    var subjectKeyBytes = _subjectPublicKeyBytes(publicKey);
+    if (signerKeyBytes.length != subjectKeyBytes.length) {
+      return false;
+    }
+    for (var i = 0; i < subjectKeyBytes.length; i++) {
+      if (signerKeyBytes[i] != subjectKeyBytes[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// 证书 SKI 扩展(2.5.29.14)里的 keyIdentifier, 没有该扩展返回 null
+  static Uint8List? _subjectKeyIdentifierFromPem(String pem) {
+    try {
+      var cert = ASN1Parser(CryptoUtils.getBytesFromPEMString(pem)).nextObject() as ASN1Sequence;
+      var tbs = cert.elements!.first as ASN1Sequence;
+      for (var item in tbs.elements!) {
+        if (item.tag != 0xA3) {
+          continue;
+        }
+        var extensions = ASN1Parser(item.valueBytes!).nextObject() as ASN1Sequence;
+        for (var extension in extensions.elements!) {
+          var seq = extension as ASN1Sequence;
+          var oid = seq.elements!.first as ASN1ObjectIdentifier;
+          if (oid.objectIdentifierAsString == '2.5.29.14') {
+            //extnValue 是 OCTET STRING, 里面再包一层 OCTET STRING(keyIdentifier)
+            var keyId = ASN1Parser((seq.elements!.last as ASN1OctetString).octets!).nextObject() as ASN1OctetString;
+            return keyId.octets;
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   /// 证书签名算法(由签名私钥的类型决定)
   ///
-  /// 叶子证书一般沿用 CA 证书自身的算法, 但重新生成根证书、或 CA 证书由别的密钥类型
-  /// 签发时(例如 EC CA 被 RSA 根交叉签名), 必须按实际签名私钥选择算法, 否则声明的
-  /// 算法与实际签名不符
+  /// 不能沿用 CA 证书自身的算法: CA 证书可能由另一种密钥签发(例如 EC CA 被 RSA 根交叉签名,
+  /// 或 RSA CA 被 EC 根签发), 沿用会让声明的算法与实际签名不符
   static String signatureAlgorithmFor(AsymmetricKey privateKey) {
     if (privateKey is ECPrivateKey) {
       switch (privateKey.parameters?.domainName) {
@@ -967,6 +1018,7 @@ class X509Utils {
     return '1.2.840.113549.1.1.11'; // sha256WithRSAEncryption
   }
 
+  /// Create  the public key ASN1Sequence for the csr.
   static ASN1Sequence _makePublicKeyBlock(RSAPublicKey publicKey) {
     var blockEncryptionType = ASN1Sequence();
     blockEncryptionType.add(ASN1ObjectIdentifier.fromName('rsaEncryption'));

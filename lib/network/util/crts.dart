@@ -184,7 +184,9 @@ class CertificateManager {
     }
 
     return X509Utils.generateSelfSignedCertificate(caRoot, serverPubKey, caPriKey, 36,
-        signatureAlgorithm: caPriKey is ECPrivateKey ? X509Utils.signatureAlgorithmFor(caPriKey) : null,
+        //签名算法由实际签名的私钥决定, 不能沿用 CA 证书自身的算法: CA 证书可能由另一种密钥签发
+        //(EC CA 被 RSA 根交叉签名, 或 RSA CA 被 EC 根签发), 沿用会让声明的算法与实际签名不符
+        signatureAlgorithm: X509Utils.signatureAlgorithmFor(caPriKey),
         sans: sans,
         serialNumber: Random().nextInt(1000000).toString(),
         subject: x509Subject,

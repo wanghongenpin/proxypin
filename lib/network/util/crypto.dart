@@ -188,8 +188,8 @@ class CryptoUtils {
 
   /// Decode a private key from [pem], supporting RSA (PKCS#8) and EC (PKCS#8 / SEC1).
   ///
-  /// EC keys are returned as [ECPrivateKey]; the curve is read from the namedCurve
-  /// OID and defaults to secp384r1 when absent.
+  /// EC keys are returned as [ECPrivateKey] with the curve taken from the namedCurve
+  /// OID; an [ArgumentError] is thrown when the curve is missing or unsupported.
   static AsymmetricKey privateKeyFromPem(String pem) {
     var bytes = getBytesFromPEMString(pem);
     var seq = ASN1Parser(bytes).nextObject() as ASN1Sequence;

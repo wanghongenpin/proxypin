@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pointycastle/api.dart';
 import 'package:pointycastle/asn1/asn1_parser.dart';
 import 'package:pointycastle/asn1/primitives/asn1_bit_string.dart';
+import 'package:pointycastle/asn1/primitives/asn1_integer.dart';
 import 'package:pointycastle/asn1/primitives/asn1_object_identifier.dart';
+import 'package:pointycastle/asn1/primitives/asn1_octet_string.dart';
 import 'package:pointycastle/asn1/primitives/asn1_sequence.dart';
 import 'package:pointycastle/asymmetric/api.dart';
 import 'package:pointycastle/ecc/api.dart';
@@ -101,6 +103,49 @@ Set<String> _extensionOids(ASN1Sequence tbs) {
   return {};
 }
 
+ASN1Sequence _tbs(String pem) =>
+    (ASN1Parser(CryptoUtils.getBytesFromPEMString(pem)).nextObject() as ASN1Sequence).elements!.first as ASN1Sequence;
+
+/// tbsCertificate 中扩展 [oid] 的 extnValue 字节, 没有该扩展返回 null
+Uint8List? _extensionValue(String pem, String oid) {
+  for (var e in _tbs(pem).elements!) {
+    if (e.tag == 0xA3) {
+      var extensions = ASN1Parser(e.valueBytes!).nextObject() as ASN1Sequence;
+      for (var x in extensions.elements!) {
+        var seq = x as ASN1Sequence;
+        if ((seq.elements!.first as ASN1ObjectIdentifier).objectIdentifierAsString == oid) {
+          return (seq.elements!.last as ASN1OctetString).octets;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/// 证书 SKI 扩展(2.5.29.14)里的 keyIdentifier, 没有该扩展返回 null
+Uint8List? _subjectKeyIdentifierOf(String pem) {
+  var value = _extensionValue(pem, '2.5.29.14');
+  if (value == null) {
+    return null;
+  }
+  return (ASN1Parser(value).nextObject() as ASN1OctetString).octets;
+}
+
+/// 证书 AKI 扩展(2.5.29.35)里的 keyIdentifier([0] 的内容), 没有该扩展返回 null
+Uint8List? _authorityKeyIdentifierOf(String pem) {
+  var value = _extensionValue(pem, '2.5.29.35');
+  if (value == null) {
+    return null;
+  }
+  return (ASN1Parser(value).nextObject() as ASN1Sequence).elements!.first.valueBytes;
+}
+
+/// RSA 公钥的 DER(RSAPublicKey), 即证书 subjectPublicKey BIT STRING 的内容
+Uint8List _rsaPublicKeyDer(RSAPublicKey publicKey) => (ASN1Sequence()
+      ..add(ASN1Integer(publicKey.modulus))
+      ..add(ASN1Integer(publicKey.exponent)))
+    .encode();
+
 void main() {
   test('privateKeyFromPem parses PKCS#8 EC key', () {
     var key = CryptoUtils.privateKeyFromPem(ecCaKeyPem);
@@ -139,6 +184,8 @@ void main() {
     // leaf must carry the extensions strict clients require
     var oids = _extensionOids(tbs);
     expect(oids, containsAll(['2.5.29.19', '2.5.29.15', '2.5.29.17', '2.5.29.37', '2.5.29.14', '2.5.29.35']));
+    // AKI must be the issuing certificate's SKI
+    expect(_authorityKeyIdentifierOf(pem), _subjectKeyIdentifierOf(ecCaCertPem));
   });
 
   test('SEC1 private keys keep their own curve', () {
@@ -187,6 +234,83 @@ void main() {
     var root = X509Utils.x509CertificateFromPem(pem);
     expect(root.signatureAlgorithm, '1.2.840.113549.1.1.11'); // sha256WithRSAEncryption
     expect(_verifyRsaSignature(pem, keys.publicKey as RSAPublicKey), isTrue);
+    // a self-signed root identifies its own key: AKI == SKI, not the template CA's key id
+    expect(_authorityKeyIdentifierOf(pem), _subjectKeyIdentifierOf(pem));
+    expect(_authorityKeyIdentifierOf(pem), isNot(_subjectKeyIdentifierOf(ecCaCertPem)));
+  });
+
+  test('a leaf signed by an RSA CA key declares an RSA algorithm even if the CA certificate is ECDSA-signed', () {
+    // RSA-keyed CA whose certificate was issued by the fixture EC root (the mirror
+    // image of an EC CA cross-signed by an RSA root)
+    var ecCa = X509Utils.x509CertificateFromPem(ecCaCertPem);
+    var caKeys = CryptoUtils.generateRSAKeyPair();
+    var caPriKey = caKeys.privateKey as RSAPrivateKey;
+    var ca = X509Utils.x509CertificateFromPem(X509Utils.generateSelfSignedCertificate(
+      ecCa,
+      caKeys.publicKey as RSAPublicKey,
+      CryptoUtils.privateKeyFromPem(ecCaKeyPem),
+      3650,
+      signatureAlgorithm: '1.2.840.10045.4.3.3',
+      issuer: Map.from(ecCa.subject),
+      subject: {'CN': 'RSA CA issued by EC root'},
+      basicConstraints: BasicConstraints(isCA: true),
+    ));
+    expect(ca.signatureAlgorithm, '1.2.840.10045.4.3.3');
+
+    var leafKeys = CryptoUtils.generateRSAKeyPair();
+    var pem = CertificateManager.generate(ca, leafKeys.publicKey as RSAPublicKey, caPriKey, 'example.com');
+
+    expect(X509Utils.x509CertificateFromPem(pem).signatureAlgorithm, '1.2.840.113549.1.1.11');
+    expect(_verifyRsaSignature(pem, caKeys.publicKey as RSAPublicKey), isTrue);
+  });
+
+  test('authority key identifier follows the issuing certificate SKI', () {
+    var template = X509Utils.x509CertificateFromPem(ecCaCertPem);
+    var caKeys = CryptoUtils.generateRSAKeyPair();
+    var caPubKey = caKeys.publicKey as RSAPublicKey;
+    var caPriKey = caKeys.privateKey as RSAPrivateKey;
+    var algorithm = X509Utils.signatureAlgorithmFor(caPriKey);
+    var leafKeys = CryptoUtils.generateRSAKeyPair();
+    var publicKeySha1 = CryptoUtils.getHashPlain(_rsaPublicKeyDer(caPubKey), algorithmName: 'SHA-1');
+
+    // 1) CA certificate carries an SKI: the leaf AKI is that value even when it is
+    //    not the SHA-1 of the public key (some CAs derive it differently)
+    var caDer = CryptoUtils.getBytesFromPEMString(X509Utils.generateSelfSignedCertificate(
+      template,
+      caPubKey,
+      caPriKey,
+      3650,
+      signatureAlgorithm: algorithm,
+      issuer: {'CN': 'Custom SKI CA'},
+      subject: {'CN': 'Custom SKI CA'},
+      basicConstraints: BasicConstraints(isCA: true),
+    ));
+    var customSki = Uint8List.fromList(List.generate(20, (i) => 0xA0 + i));
+    // swap the SKI for an unrelated value (the CA signature no longer verifies, which
+    // issuing a leaf does not depend on)
+    var index = _indexOfBytes(caDer, [0x04, 0x14, ...publicKeySha1]);
+    expect(index, greaterThan(0));
+    caDer.setAll(index + 2, customSki);
+    var customSkiCa = X509Utils.x509CertificateFromPem(
+        '-----BEGIN CERTIFICATE-----\n${base64Encode(caDer)}\n-----END CERTIFICATE-----');
+    expect(_subjectKeyIdentifierOf(customSkiCa.plain!), customSki);
+
+    var leaf = CertificateManager.generate(customSkiCa, leafKeys.publicKey as RSAPublicKey, caPriKey, 'example.com');
+    expect(_authorityKeyIdentifierOf(leaf), customSki);
+
+    // 2) CA certificate without SKI: fall back to SHA-1 of its public key (RFC 5280 method 1)
+    var noSkiCa = X509Utils.x509CertificateFromPem(X509Utils.generateSelfSignedCertificate(
+      template,
+      caPubKey,
+      caPriKey,
+      3650,
+      signatureAlgorithm: algorithm,
+      issuer: {'CN': 'No SKI CA'},
+      subject: {'CN': 'No SKI CA'},
+    ));
+    expect(_subjectKeyIdentifierOf(noSkiCa.plain!), isNull);
+    leaf = CertificateManager.generate(noSkiCa, leafKeys.publicKey as RSAPublicKey, caPriKey, 'example.com');
+    expect(_authorityKeyIdentifierOf(leaf), publicKeySha1);
   });
 
   test('importing a p12 picks the certificate matching the key, not bag index 1', () {
@@ -213,6 +337,15 @@ void main() {
     var subjects = pems.skip(1).map(_subjectOf).toList();
     expect(subjects.length, 2);
     expect(subjects, containsAll(['Test EC CA', 'Other Root']));
+  });
+
+  test('an unencrypted p12 keeps an EC private key (export without password)', () {
+    // exporting without a password writes an unencrypted keyBag
+    var pkcs12 = Pkcs12.generatePkcs12(ecCaKeyPem, [ecCaCertPem], password: null);
+    var pems = Pkcs12.parsePkcs12(pkcs12, password: null);
+    expect(pems.length, 2);
+    expect(pems.first, contains('PRIVATE KEY'));
+    expect(_subjectOf(CertificateManager.selectCaFromPems(pems).ca), 'Test EC CA');
   });
 }
 
