@@ -21,8 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:proxypin/utils/platform.dart';
 import 'package:re_highlight/re_highlight.dart';
-import 'package:re_highlight/styles/atom-one-dark.dart';
-import 'package:re_highlight/styles/atom-one-light.dart';
+import 'package:proxypin/ui/component/theme_presets.dart';
 
 import '../search/active_viewer_scope.dart';
 import '../search/search_controller.dart';
@@ -189,6 +188,7 @@ class CodeForgeReadOnlyViewerState extends State<CodeForgeReadOnlyViewer> {
   // 不能复用：code_forge 渲染对象构造时向外部 ScrollController 注册的匿名监听
   // 在其 dispose 中不会被移除，复用会让已释放的渲染对象继续收到滚动通知而崩溃，
   // 因此每次 _load 都新建一个，旧的延迟到本帧结束（旧渲染对象卸载、position detach）后释放。
+  // 配色变化直接更新现有渲染对象，不触发 _load。
   ScrollController _vScrollController = ScrollController();
   // 自持焦点节点传给 CodeForge：编辑器获得焦点时需要保证其 IME 连接有效（见 _onEditorFocusChanged）。
   // code_forge 不 dispose 外部传入的 focusNode，生命周期由本组件管理。
@@ -245,7 +245,9 @@ class CodeForgeReadOnlyViewerState extends State<CodeForgeReadOnlyViewer> {
       });
     }
     // 调用方每次内容变化都会传入新的 String/Future 实例，按身份判断即可。
-    if (!identical(oldWidget.text, widget.text)) {
+    // 换行切换也重建整组 controller：滚动回调要在固定行高与渲染对象的换行定位之间切换，
+    // 且旧渲染对象 dispose 会清空旧 controller 的回调，不能把它交给新渲染对象复用。
+    if (!identical(oldWidget.text, widget.text) || oldWidget.lineWrap != widget.lineWrap) {
       _load(widget.text);
     }
   }
@@ -409,8 +411,8 @@ class CodeForgeReadOnlyViewerState extends State<CodeForgeReadOnlyViewer> {
     if (!_vScrollController.hasClients) return;
     final position = _vScrollController.position;
     final targetY = line * widget.lineHeight;
-    final target = (targetY + widget.lineHeight / 2 - position.viewportDimension / 2)
-        .clamp(0.0, position.maxScrollExtent);
+    final target =
+        (targetY + widget.lineHeight / 2 - position.viewportDimension / 2).clamp(0.0, position.maxScrollExtent);
     position.animateTo(
       target.toDouble(),
       duration: const Duration(milliseconds: 300),
@@ -609,19 +611,6 @@ class CodeForgeReadOnlyViewerState extends State<CodeForgeReadOnlyViewer> {
     _onFindChanged();
   }
 
-  Map<String, TextStyle> _resolveEditorTheme(BuildContext context) {
-    final custom = widget.editorTheme;
-    if (custom != null) return custom;
-    final brightness = Theme.of(context).brightness;
-    final base = brightness == Brightness.light ? atomOneLightTheme : atomOneDarkTheme;
-    // code_forge 的右键菜单底色直接取 root.backgroundColor；atom-one 的 root 自带背景色，
-    // 换成宿主卡片的 surface 视觉无变化，但菜单随之不透明，与其它视图的选区菜单配色一致。
-    return {
-      ...base,
-      'root': (base['root'] ?? const TextStyle()).copyWith(backgroundColor: Theme.of(context).colorScheme.surface),
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     final viewportHeight = max(widget.minHeight, MediaQuery.sizeOf(context).height - widget.viewportTopOffset);
@@ -652,6 +641,7 @@ class CodeForgeReadOnlyViewerState extends State<CodeForgeReadOnlyViewer> {
     final height = max(widget.minHeight, min(viewportHeight, contentHeight));
 
     final theme = Theme.of(context);
+    final editorTheme = widget.editorTheme ?? codeEditorTheme(context);
     // 桌面端开启 minimap、手机端关闭。minimap 负责文档概览与视口块拖动，但它只支持拖视口块、
     // 点背景是“跳转居中”而非滚动条式点轨道翻页；点击滚动仍由 code_forge 的独立细滚动条承担
     // （桌面端 interactive 默认开，支持点轨道/拖 thumb/悬停显示行号）。两者按 VSCode 模式共存：
@@ -676,8 +666,7 @@ class CodeForgeReadOnlyViewerState extends State<CodeForgeReadOnlyViewer> {
                 // CodeForge 只在 initState 读取 verticalScrollController，didUpdateWidget 不处理其变化。
                 // 同步路径没有 loading 帧、CodeForge 不会自然卸载，这里用随 _loadId 变化的 key 强制重建，
                 // 让新 State 重新捕获当前的 ScrollController，否则会继续持有已被释放的旧实例。
-                // lineWrap 在渲染对象里是 late final、didUpdateWidget 不响应切换，一并纳入 key 强制重建。
-                key: ValueKey<String>('$_loadId-${widget.lineWrap}'),
+                key: ValueKey(_loadId),
                 controller: controller,
                 findController: _findController,
                 focusNode: _editorFocusNode,
@@ -715,7 +704,7 @@ class CodeForgeReadOnlyViewerState extends State<CodeForgeReadOnlyViewer> {
                 enableGuideLines: false,
                 enableLocalSuggestions: false,
                 enableKeyboardSuggestions: false,
-                editorTheme: _resolveEditorTheme(context),
+                editorTheme: editorTheme,
                 textStyle: TextStyle(fontFamily: widget.fontFamily, fontSize: widget.fontSize),
                 selectionStyle: CodeSelectionStyle(
                   selectionColor: theme.colorScheme.primary.withValues(alpha: 0.3),

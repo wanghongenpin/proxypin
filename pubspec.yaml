@@ -52,7 +52,8 @@ dependencies:
   win32audio: ^1.5.0
   scrollable_positioned_list_nic: ^0.0.2
   tray_manager: ^0.8.3
-  code_forge: ^11.7.1
+  code_forge:
+    path: third_party/code_forge
   # 语法高亮模式与 atom-one 配色：code_forge 渲染器与旧 SelectableText 高亮都基于它，
   # 共享查看器直接引用其 Mode/主题，显式声明依赖版本与 code_forge 对齐。
   re_highlight: ^0.0.3

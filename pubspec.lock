@@ -92,10 +92,9 @@ packages:
   code_forge:
     dependency: "direct main"
     description:
-      name: code_forge
-      sha256: "5f35ce2f9d703b49303086ec64d04a7217963494126f97d840f84139283a545a"
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/code_forge"
+      relative: true
+    source: path
     version: "11.7.1"
   collection:
     dependency: transitive

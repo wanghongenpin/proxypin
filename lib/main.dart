@@ -24,6 +24,7 @@ import 'package:proxypin/network/components/manager/environment_manager.dart';
 import 'package:proxypin/ui/component/chinese_font.dart';
 import 'package:proxypin/ui/component/multi_window.dart';
 import 'package:proxypin/ui/component/multi_window_compat.dart';
+import 'package:proxypin/ui/component/theme_presets.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/configuration.dart';
 import 'package:proxypin/ui/desktop/desktop.dart';
@@ -99,6 +100,7 @@ class FluentApp extends StatelessWidget {
             theme: theme(Brightness.light),
             darkTheme: theme(Brightness.dark),
             themeMode: appConfiguration.themeMode,
+            themeAnimationDuration: Duration.zero,
             locale: appConfiguration.language,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
@@ -146,22 +148,38 @@ class FluentApp extends StatelessWidget {
       colorScheme = colorScheme.copyWith(
         // 默认蓝（设计稿 #4A6CF7）在深底上偏暗，切换为暗黑设计稿 --primary #5D7CFA；用户自选主题色不干预
         primary: appConfiguration.themeColor == const Color(0xFF4A6CF7) ? DarkPalette.primary : null,
-        surface: useAmoled ? Colors.black : DarkPalette.panel,
+        surface: DarkPalette.panel,
         onSurface: DarkPalette.text1,
         onSurfaceVariant: DarkPalette.text2,
         outlineVariant: DarkPalette.border,
-        surfaceDim: useAmoled ? Colors.black : null,
-        surfaceBright: useAmoled ? Colors.black : null,
-        surfaceContainerLowest: useAmoled ? Colors.black : null,
-        surfaceContainerLow: useAmoled ? Colors.black : DarkPalette.bg,
-        surfaceContainer: useAmoled ? Colors.black : DarkPalette.panel,
-        surfaceContainerHigh: useAmoled ? Colors.black : DarkPalette.panel,
-        surfaceContainerHighest: useAmoled ? Colors.black : DarkPalette.panel,
+        surfaceContainerLow: DarkPalette.bg,
+        surfaceContainer: DarkPalette.panel,
+        surfaceContainerHigh: DarkPalette.panel,
+        surfaceContainerHighest: DarkPalette.panel,
       );
     }
 
-    var themeData =
-        ThemeData(brightness: brightness, useMaterial3: appConfiguration.useMaterial3, colorScheme: colorScheme);
+    final preset = appConfiguration.themePreset;
+    final presetColors = preset.colorScheme(brightness);
+    if (presetColors != null) colorScheme = presetColors;
+    if (useAmoled) {
+      colorScheme = colorScheme.copyWith(
+        surface: Colors.black,
+        surfaceDim: Colors.black,
+        surfaceBright: Colors.black,
+        surfaceContainerLowest: Colors.black,
+        surfaceContainerLow: Colors.black,
+        surfaceContainer: Colors.black,
+        surfaceContainerHigh: Colors.black,
+        surfaceContainerHighest: Colors.black,
+      );
+    }
+    var themeData = ThemeData(
+      brightness: brightness,
+      useMaterial3: useMaterial3,
+      colorScheme: colorScheme,
+      extensions: [ActiveThemePreset(preset, appConfiguration.editorColorScheme)],
+    );
     if (!isDark) {
       themeData = themeData.copyWith(
           // 手机端用户拍板全纯白；桌面端保留设计稿 #F5F6F8 窗口灰底
@@ -170,6 +188,19 @@ class FluentApp extends StatelessWidget {
     } else {
       themeData = themeData.copyWith(
           scaffoldBackgroundColor: useAmoled ? Colors.black : DarkPalette.bg, dividerColor: DarkPalette.border);
+    }
+
+    if (presetColors != null) {
+      themeData = themeData.copyWith(
+        scaffoldBackgroundColor: colorScheme.surfaceContainerLow,
+        canvasColor: colorScheme.surface,
+        cardColor: colorScheme.surfaceContainer,
+        dividerColor: colorScheme.outlineVariant,
+        textTheme: themeData.textTheme.apply(
+          bodyColor: colorScheme.onSurface,
+          displayColor: colorScheme.onSurface,
+        ),
+      );
     }
 
     if (!appConfiguration.useMaterial3) {
@@ -182,7 +213,7 @@ class FluentApp extends StatelessWidget {
         ),
         tabBarTheme: themeData.tabBarTheme.copyWith(
           labelColor: themeData.colorScheme.primary,
-          indicatorColor: themeColor,
+          indicatorColor: presetColors?.primary ?? themeColor,
           unselectedLabelColor: themeData.textTheme.titleMedium?.color,
         ),
       );

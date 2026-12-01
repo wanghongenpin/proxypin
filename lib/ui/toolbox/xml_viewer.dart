@@ -22,8 +22,7 @@ import 'package:proxypin/ui/component/multi_window_compat.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:re_highlight/styles/atom-one-dark.dart';
-import 'package:re_highlight/styles/atom-one-light.dart';
+import 'package:proxypin/ui/component/theme_presets.dart';
 import 'package:flutter_toastr/flutter_toastr.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/network/http/content_type.dart';
@@ -51,8 +50,7 @@ class XmlViewerPage extends StatefulWidget {
 class _XmlViewerPageState extends State<XmlViewerPage> {
   late final CodeForgeController _controller;
 
-  /// 编辑器自动换行；CodeForge 的 lineWrap 是 late final，切换需要靠新的 key 重建组件，
-  /// controller 在本 State 持有，重建不会丢文本与撤销栈。
+  /// 编辑器自动换行，code_forge 11.7.1 在现有渲染对象上更新。
   bool _wrap = true;
 
   AppLocalizations get localizations => AppLocalizations.of(context)!;
@@ -217,24 +215,14 @@ class _XmlViewerPageState extends State<XmlViewerPage> {
   }
 
   Widget _textView() {
-    final isDark = Theme.brightnessOf(context) == Brightness.dark;
-    final baseTheme = isDark ? atomOneDarkTheme : atomOneLightTheme;
-    final pageBg = Theme.of(context).colorScheme.surface;
-    final editorTheme = isDark
-        ? {
-            ...baseTheme,
-            'root': const TextStyle(color: Color(0xffabb2bf)).copyWith(backgroundColor: pageBg),
-          }
-        : baseTheme;
+    final editorTheme = codeEditorTheme(context);
 
     return Padding(
       padding: const EdgeInsets.all(8),
       child: Container(
         decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor)),
         child: CodeForge(
-          // CodeForge 的 lineWrap 是 late final，切换换行靠新 key 重建；
-          // controller 在 State 里复用，文本不会丢。
-          key: ValueKey('xml-editor-wrap-$_wrap'),
+          key: ValueKey(_wrap),
           controller: _controller,
           lineWrap: _wrap,
           language: HighlightLanguages.getLanguage(ContentType.xml),
