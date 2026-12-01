@@ -57,7 +57,10 @@ class CertificateManager {
   static X509CertificateData? _caCert;
 
   /// ca私钥
-  static late RSAPrivateKey _caPriKey;
+  static late AsymmetricKey _caPriKey;
+
+  /// 自定义 CA 的中间证书链 PEM(可能为空), 握手时与叶子证书一起下发
+  static String _caChainPem = '';
 
   /// ca证书 subject DN 的原始 ASN.1 字节, 用作签发叶子证书的 issuer, 保证与 CA 二进制精确匹配
   static Uint8List? _caSubjectDnBytes;
@@ -128,6 +131,9 @@ class CertificateManager {
   /// 生成域名叶子证书的 [SecurityContext] 并写入缓存
   static SecurityContext _createSecurityContext(String host, {X509CertificateData? remoteCert}) {
     String cer = generate(_caCert!, _serverKeyPair.publicKey as RSAPublicKey, _caPriKey, host, remoteCert: remoteCert);
+    if (_caChainPem.isNotEmpty) {
+      cer = '$cer\n$_caChainPem';
+    }
     var rsaPrivateKey = _serverKeyPair.privateKey as RSAPrivateKey;
 
     var securityContext = SecurityContext(withTrustedRoots: true)
@@ -144,13 +150,17 @@ class CertificateManager {
     if (_state != StartState.initialized) {
       await initCAConfig();
     }
-    return generate(_caCert!, _serverKeyPair.publicKey as RSAPublicKey, _caPriKey, host);
+    var cer = generate(_caCert!, _serverKeyPair.publicKey as RSAPublicKey, _caPriKey, host);
+    if (_caChainPem.isNotEmpty) {
+      cer = '$cer\n$_caChainPem';
+    }
+    return cer;
   }
 
   /// 生成证书
   ///
   /// [remoteCert] 远程服务器真实证书, 若提供则复制其 Subject、SAN、有效期, 以通过客户端严格校验
-  static String generate(X509CertificateData caRoot, RSAPublicKey serverPubKey, RSAPrivateKey caPriKey, String host,
+  static String generate(X509CertificateData caRoot, RSAPublicKey serverPubKey, AsymmetricKey caPriKey, String host,
       {X509CertificateData? remoteCert}) {
     //默认 subject 模板, 以及仅包含域名本身的 SAN
     Map<String, String> x509Subject = {
@@ -174,12 +184,29 @@ class CertificateManager {
     }
 
     return X509Utils.generateSelfSignedCertificate(caRoot, serverPubKey, caPriKey, 36,
+        signatureAlgorithm: _signatureAlgorithmForCaKey(caPriKey),
         sans: sans,
         serialNumber: Random().nextInt(1000000).toString(),
         subject: x509Subject,
         issuerRawBytes: _caSubjectDnBytes,
         notBefore: notBefore,
         notAfter: notAfter);
+  }
+
+  /// CA 私钥对应的证书签名算法: RSA 沿用 CA 证书自身算法(返回 null), EC 按曲线选择 ecdsa-with-SHA*
+  static String? _signatureAlgorithmForCaKey(AsymmetricKey caPriKey) {
+    if (caPriKey is! ECPrivateKey) {
+      return null;
+    }
+    switch (caPriKey.parameters?.domainName) {
+      case 'secp256r1':
+      case 'prime256v1':
+        return '1.2.840.10045.4.3.2'; // ecdsa-with-SHA256
+      case 'secp521r1':
+        return '1.2.840.10045.4.3.4'; // ecdsa-with-SHA512
+      default:
+        return '1.2.840.10045.4.3.3'; // ecdsa-with-SHA384
+    }
   }
 
   /// 提取远程证书的 subject (key 为 OID 字符串, 如 2.5.4.3=CN), 整体替换默认模板避免 CN 重复; 为空返回 null
@@ -251,6 +278,12 @@ class CertificateManager {
     var serverPriKeyPem = CryptoUtils.encodeRSAPrivateKeyToPem(serverPriKey);
     var keyFile = await privateKeyFile();
     await keyFile.writeAsString(serverPriKeyPem);
+
+    //新生成的根证书不带链, 清掉旧链
+    var chainFile = await certificateChainFile();
+    if (await chainFile.exists()) {
+      await chainFile.delete();
+    }
     cleanCache();
     _state = StartState.uninitialized;
   }
@@ -262,6 +295,11 @@ class CertificateManager {
 
     var keyFile = await privateKeyFile();
     await keyFile.delete();
+
+    var chainFile = await certificateChainFile();
+    if (await chainFile.exists()) {
+      await chainFile.delete();
+    }
     cleanCache();
     _state = StartState.uninitialized;
     initCAConfig();
@@ -288,9 +326,13 @@ class CertificateManager {
       _caSubjectDnBytes = X509Utils.subjectDnBytesFromPem(caPem);
       //根据CA证书subject来动态生成目标服务器证书的issuer和subject
 
-      //从项目目录加入ca私钥
+      //从项目目录加入ca私钥(RSA 或 EC)
       var keyFile = await privateKeyFile();
-      _caPriKey = CryptoUtils.rsaPrivateKeyFromPem(await keyFile.readAsString());
+      _caPriKey = CryptoUtils.privateKeyFromPem(await keyFile.readAsString());
+
+      //自定义 CA 带中间证书链时, 叶子证书需一并下发
+      var chainFile = await certificateChainFile();
+      _caChainPem = await chainFile.exists() ? (await chainFile.readAsString()).trim() : '';
 
       _state = StartState.initialized;
       _initializationCompleter.complete();
@@ -315,6 +357,12 @@ class CertificateManager {
     }
 
     return caFile;
+  }
+
+  /// 证书链文件(自定义 CA 的中间证书, 导入时写入)
+  static Future<File> certificateChainFile() async {
+    final String appPath = await getApplicationSupportDirectory().then((value) => value.path);
+    return File("$appPath${Platform.pathSeparator}ca_chain.pem");
   }
 
   ///证书pem格式内容
@@ -348,12 +396,28 @@ class CertificateManager {
 
     var caFile = await CertificateManager.certificateFile();
     var keyFile = await CertificateManager.privateKeyFile();
-    if (decodePkcs12.length != 2) {
+    if (decodePkcs12.length < 2) {
       throw Exception('Invalid pkcs12 file');
     }
 
     await keyFile.writeAsString(decodePkcs12[0]);
     await caFile.writeAsString(decodePkcs12[1]);
+
+    //第 2 张起为中间证书链, 去重后单独保存; 没有则清除旧链
+    var chainFile = await certificateChainFile();
+    var chain = <String>[];
+    for (var pem in decodePkcs12.sublist(2)) {
+      if (pem != decodePkcs12[1] && !chain.contains(pem)) {
+        chain.add(pem);
+      }
+    }
+    if (chain.isEmpty) {
+      if (await chainFile.exists()) {
+        await chainFile.delete();
+      }
+    } else {
+      await chainFile.writeAsString(chain.join('\n'));
+    }
 
     cleanCache();
     _state = StartState.uninitialized;

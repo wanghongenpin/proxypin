@@ -11,6 +11,7 @@ import 'package:pointycastle/asn1/primitives/asn1_object_identifier.dart';
 import 'package:pointycastle/asn1/primitives/asn1_octet_string.dart';
 import 'package:pointycastle/asn1/primitives/asn1_sequence.dart';
 import 'package:pointycastle/asymmetric/api.dart';
+import 'package:pointycastle/ecc/api.dart';
 import 'package:pointycastle/key_generators/api.dart';
 import 'package:pointycastle/key_generators/rsa_key_generator.dart';
 import 'package:pointycastle/paddings/pkcs7.dart';
@@ -183,6 +184,60 @@ class CryptoUtils {
   static RSAPrivateKey rsaPrivateKeyFromPem(String pem) {
     var bytes = getBytesFromPEMString(pem);
     return rsaPrivateKeyFromDERBytes(bytes);
+  }
+
+  /// Decode a private key from [pem], supporting RSA (PKCS#8) and EC (PKCS#8 / SEC1).
+  ///
+  /// EC keys are returned as [ECPrivateKey]; the curve is read from the namedCurve
+  /// OID and defaults to secp384r1 when absent.
+  static AsymmetricKey privateKeyFromPem(String pem) {
+    var bytes = getBytesFromPEMString(pem);
+    var seq = ASN1Parser(bytes).nextObject() as ASN1Sequence;
+    var elements = seq.elements!;
+
+    // SEC1 ECPrivateKey: [0]=version [1]=privateKey [2]?=[0] parameters
+    if (elements.length >= 2 && elements[1] is ASN1OctetString) {
+      return _ecPrivateKeyFromSec1(elements);
+    }
+
+    // PKCS#8 PrivateKeyInfo: [0]=version [1]=algorithm [2]=privateKey
+    if (elements.length >= 3 && elements[2] is ASN1OctetString) {
+      var algorithm = elements[1] as ASN1Sequence;
+      var algorithmOid = (algorithm.elements![0] as ASN1ObjectIdentifier).objectIdentifierAsString;
+      if (algorithmOid == '1.2.840.10045.2.1') {
+        var curveOid = (algorithm.elements![1] as ASN1ObjectIdentifier).objectIdentifierAsString;
+        var inner = ASN1Parser((elements[2] as ASN1OctetString).octets!).nextObject() as ASN1Sequence;
+        return _ecPrivateKeyFromSec1(inner.elements!, curveOid: curveOid);
+      }
+    }
+
+    return rsaPrivateKeyFromDERBytes(bytes);
+  }
+
+  static ECPrivateKey _ecPrivateKeyFromSec1(List<ASN1Object> elements, {String? curveOid}) {
+    var keyOctets = (elements[1] as ASN1OctetString).octets!;
+    var d = BigInt.zero;
+    for (var b in keyOctets) {
+      d = (d << 8) | BigInt.from(b);
+    }
+
+    if (curveOid == null && elements.length > 2) {
+      try {
+        var parameters = elements[2];
+        if (parameters is ASN1ObjectIdentifier) {
+          curveOid = parameters.objectIdentifierAsString;
+        } else if (parameters is ASN1Sequence && parameters.elements!.first is ASN1ObjectIdentifier) {
+          curveOid = (parameters.elements!.first as ASN1ObjectIdentifier).objectIdentifierAsString;
+        }
+      } catch (_) {}
+    }
+
+    var curveName = switch (curveOid) {
+      '1.2.840.10045.3.1.7' => 'prime256v1',
+      '1.3.132.0.35' => 'secp521r1',
+      _ => 'secp384r1',
+    };
+    return ECPrivateKey(d, ECDomainParameters(curveName));
   }
 
   //
