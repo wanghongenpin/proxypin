@@ -184,7 +184,7 @@ class CertificateManager {
     }
 
     return X509Utils.generateSelfSignedCertificate(caRoot, serverPubKey, caPriKey, 36,
-        signatureAlgorithm: _signatureAlgorithmForCaKey(caPriKey),
+        signatureAlgorithm: caPriKey is ECPrivateKey ? X509Utils.signatureAlgorithmFor(caPriKey) : null,
         sans: sans,
         serialNumber: Random().nextInt(1000000).toString(),
         subject: x509Subject,
@@ -194,22 +194,6 @@ class CertificateManager {
         extKeyUsage: [ExtendedKeyUsage.SERVER_AUTH],
         notBefore: notBefore,
         notAfter: notAfter);
-  }
-
-  /// CA 私钥对应的证书签名算法: RSA 沿用 CA 证书自身算法(返回 null), EC 按曲线选择 ecdsa-with-SHA*
-  static String? _signatureAlgorithmForCaKey(AsymmetricKey caPriKey) {
-    if (caPriKey is! ECPrivateKey) {
-      return null;
-    }
-    switch (caPriKey.parameters?.domainName) {
-      case 'secp256r1':
-      case 'prime256v1':
-        return '1.2.840.10045.4.3.2'; // ecdsa-with-SHA256
-      case 'secp521r1':
-        return '1.2.840.10045.4.3.4'; // ecdsa-with-SHA512
-      default:
-        return '1.2.840.10045.4.3.3'; // ecdsa-with-SHA384
-    }
   }
 
   /// 提取远程证书的 subject (key 为 OID 字符串, 如 2.5.4.3=CN), 整体替换默认模板避免 CN 重复; 为空返回 null
@@ -266,6 +250,8 @@ class CertificateManager {
       825,
       sans: [x509Subject['CN']!],
       serialNumber: DateTime.now().millisecondsSinceEpoch.toString(),
+      //新私钥固定为 RSA: 必须显式指定算法, 否则会沿用旧 CA 证书(可能是 EC)的签名算法
+      signatureAlgorithm: X509Utils.signatureAlgorithmFor(serverPriKey),
       issuer: x509Subject,
       subject: x509Subject,
       keyUsage: ExtensionKeyUsage(ExtensionKeyUsage.keyCertSign),
@@ -390,41 +376,97 @@ class CertificateManager {
   static Future<Uint8List> generatePkcs12(String? password) async {
     var caFile = await CertificateManager.certificateFile();
     var keyFile = await CertificateManager.privateKeyFile();
-    return Pkcs12.generatePkcs12(await keyFile.readAsString(), [await caFile.readAsString()], password: password);
+    var chainFile = await certificateChainFile();
+    var chainPem = await chainFile.exists() ? await chainFile.readAsString() : null;
+    var certificates = certificatesForExport(await caFile.readAsString(), chainPem);
+    return Pkcs12.generatePkcs12(await keyFile.readAsString(), certificates, password: password);
+  }
+
+  /// 导出 p12 用的证书列表: CA 证书在前, 其后是导入时保存的链证书(去重)
+  ///
+  /// 不带上链证书的话, 导入自定义 CA 后导出再导入会丢链
+  static List<String> certificatesForExport(String caPem, String? chainPem) {
+    var certificates = [caPem];
+    if (chainPem != null) {
+      var regex = RegExp(r'-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----');
+      for (var match in regex.allMatches(chainPem)) {
+        var pem = match.group(0)!.trim();
+        if (!certificates.contains(pem)) {
+          certificates.add(pem);
+        }
+      }
+    }
+    return certificates;
   }
 
   ///import p12文件
   static Future<void> importPkcs12(Uint8List pkcs12, String? password) async {
     var decodePkcs12 = Pkcs12.parsePkcs12(pkcs12, password: password);
-
-    var caFile = await CertificateManager.certificateFile();
-    var keyFile = await CertificateManager.privateKeyFile();
     if (decodePkcs12.length < 2 || !decodePkcs12[0].contains('PRIVATE KEY')) {
       throw Exception('Invalid pkcs12 file: private key or certificate missing');
     }
 
-    await keyFile.writeAsString(decodePkcs12[0]);
-    await caFile.writeAsString(decodePkcs12[1]);
+    //p12 内证书顺序没有保证(根证书可能在前面), 按公钥匹配出与私钥配对的 CA 证书
+    var selection = selectCaFromPems(decodePkcs12);
 
-    //第 2 张起为中间证书链, 去重后单独保存; 没有则清除旧链
+    var caFile = await CertificateManager.certificateFile();
+    var keyFile = await CertificateManager.privateKeyFile();
+    await keyFile.writeAsString(decodePkcs12[0]);
+    await caFile.writeAsString(selection.ca);
+
+    //其余证书去重后作为中间链保存; 没有则清除旧链
     var chainFile = await certificateChainFile();
-    var chain = <String>[];
-    for (var pem in decodePkcs12.sublist(2)) {
-      if (pem != decodePkcs12[1] && !chain.contains(pem)) {
-        chain.add(pem);
-      }
-    }
-    if (chain.isEmpty) {
+    if (selection.chain.isEmpty) {
       if (await chainFile.exists()) {
         await chainFile.delete();
       }
     } else {
-      await chainFile.writeAsString(chain.join('\n'));
+      await chainFile.writeAsString(selection.chain.join('\n'));
     }
 
     cleanCache();
     _state = StartState.uninitialized;
     initCAConfig();
+  }
+
+  /// 从 p12 解出的 PEM(私钥 + N 张证书)中选出与私钥配对的 CA 证书
+  ///
+  /// p12 里证书 bag 的顺序没有保证, 不能按固定下标取; 这里比对公钥,
+  /// 其余证书按原顺序去重后作为中间证书链
+  static ({String ca, List<String> chain}) selectCaFromPems(List<String> pems) {
+    var keyBytes = CryptoUtils.publicKeyBytes(CryptoUtils.privateKeyFromPem(pems[0]));
+
+    String? caPem;
+    for (var pem in pems.skip(1)) {
+      var certKeyBytes = X509Utils.subjectPublicKeyBytesFromPem(pem);
+      if (certKeyBytes != null && _bytesEqual(certKeyBytes, keyBytes)) {
+        caPem = pem;
+        break;
+      }
+    }
+    if (caPem == null) {
+      throw Exception('Invalid pkcs12 file: no certificate matches the private key');
+    }
+
+    var chain = <String>[];
+    for (var pem in pems.skip(1)) {
+      if (pem != caPem && !chain.contains(pem)) {
+        chain.add(pem);
+      }
+    }
+    return (ca: caPem, chain: chain);
+  }
+
+  static bool _bytesEqual(Uint8List a, Uint8List b) {
+    if (a.length != b.length) {
+      return false;
+    }
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// 获取证书详细信息

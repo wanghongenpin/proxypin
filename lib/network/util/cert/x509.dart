@@ -915,12 +915,10 @@ class X509Utils {
     return seq.encode();
   }
 
-  /// 从 CA 证书 PEM 计算 AKI (SHA-1 of its subjectPublicKey)
-  static Uint8List? _authorityKeyIdentifier(X509CertificateData caRoot) {
-    var pem = caRoot.plain;
-    if (pem == null) {
-      return null;
-    }
+  /// 证书公钥 BIT STRING 的内容: EC 为非压缩点(0x04||X||Y), RSA 为 DER RSAPublicKey
+  ///
+  /// 用于把私钥和证书配对(导入 p12 时证书顺序不固定), 以及计算 AKI
+  static Uint8List? subjectPublicKeyBytesFromPem(String pem) {
     try {
       var cert = ASN1Parser(CryptoUtils.getBytesFromPEMString(pem)).nextObject() as ASN1Sequence;
       var tbs = cert.elements!.first as ASN1Sequence;
@@ -928,12 +926,45 @@ class X509Utils {
         if (item is ASN1Sequence && item.elements!.length == 2 && item.elements!.last is ASN1BitString) {
           var bits = item.elements!.last as ASN1BitString;
           if (bits.stringValues != null) {
-            return CryptoUtils.getHashPlain(Uint8List.fromList(bits.stringValues!), algorithmName: 'SHA-1');
+            return Uint8List.fromList(bits.stringValues!);
           }
         }
       }
     } catch (_) {}
     return null;
+  }
+
+  /// 从 CA 证书 PEM 计算 AKI (SHA-1 of its subjectPublicKey)
+  static Uint8List? _authorityKeyIdentifier(X509CertificateData caRoot) {
+    var pem = caRoot.plain;
+    if (pem == null) {
+      return null;
+    }
+    var publicKeyBytes = subjectPublicKeyBytesFromPem(pem);
+    if (publicKeyBytes == null) {
+      return null;
+    }
+    return CryptoUtils.getHashPlain(publicKeyBytes, algorithmName: 'SHA-1');
+  }
+
+  /// 证书签名算法(由签名私钥的类型决定)
+  ///
+  /// 叶子证书一般沿用 CA 证书自身的算法, 但重新生成根证书、或 CA 证书由别的密钥类型
+  /// 签发时(例如 EC CA 被 RSA 根交叉签名), 必须按实际签名私钥选择算法, 否则声明的
+  /// 算法与实际签名不符
+  static String signatureAlgorithmFor(AsymmetricKey privateKey) {
+    if (privateKey is ECPrivateKey) {
+      switch (privateKey.parameters?.domainName) {
+        case 'secp256r1':
+        case 'prime256v1':
+          return '1.2.840.10045.4.3.2'; // ecdsa-with-SHA256
+        case 'secp521r1':
+          return '1.2.840.10045.4.3.4'; // ecdsa-with-SHA512
+        default:
+          return '1.2.840.10045.4.3.3'; // ecdsa-with-SHA384
+      }
+    }
+    return '1.2.840.113549.1.1.11'; // sha256WithRSAEncryption
   }
 
   static ASN1Sequence _makePublicKeyBlock(RSAPublicKey publicKey) {
@@ -953,23 +984,28 @@ class X509Utils {
   static String _getDigestFromOi(String oi) {
     switch (oi) {
       case 'ecdsaWithSHA1':
-      case '1.2.840.10045.4.3.1':
+      case '1.2.840.10045.4.1':
       case 'sha1WithRSAEncryption':
+      case '1.2.840.113549.1.1.5':
         return 'SHA-1';
       case 'ecdsaWithSHA224':
+      case '1.2.840.10045.4.3.1':
       case 'sha224WithRSAEncryption':
         return 'SHA-224';
       case 'ecdsaWithSHA256':
       case '1.2.840.10045.4.3.2':
       case 'sha256WithRSAEncryption':
+      case '1.2.840.113549.1.1.11':
         return 'SHA-256';
       case 'ecdsaWithSHA384':
       case '1.2.840.10045.4.3.3':
       case 'sha384WithRSAEncryption':
+      case '1.2.840.113549.1.1.12':
         return 'SHA-384';
       case 'ecdsaWithSHA512':
       case '1.2.840.10045.4.3.4':
       case 'sha512WithRSAEncryption':
+      case '1.2.840.113549.1.1.13':
         return 'SHA-512';
       default:
         return 'SHA-256';

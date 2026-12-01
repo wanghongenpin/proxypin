@@ -222,22 +222,63 @@ class CryptoUtils {
     }
 
     if (curveOid == null && elements.length > 2) {
+      curveOid = _curveOidFromSec1Parameters(elements[2]);
+    }
+
+    return ECPrivateKey(d, _ecDomainParameters(curveOid));
+  }
+
+  /// SEC1 ECParameters: 命名曲线被 [0] EXPLICIT 包裹 (A0 07 06 05 2B 81 04 00 22),
+  /// 曲线 OID 在 tag 0xA0 的值里, 而不是顶层对象本身
+  static String? _curveOidFromSec1Parameters(ASN1Object parameters) {
+    if (parameters is ASN1ObjectIdentifier) {
+      return parameters.objectIdentifierAsString;
+    }
+    if (parameters.tag == 0xA0 && parameters.valueBytes != null) {
       try {
-        var parameters = elements[2];
-        if (parameters is ASN1ObjectIdentifier) {
-          curveOid = parameters.objectIdentifierAsString;
-        } else if (parameters is ASN1Sequence && parameters.elements!.first is ASN1ObjectIdentifier) {
-          curveOid = (parameters.elements!.first as ASN1ObjectIdentifier).objectIdentifierAsString;
+        var inner = ASN1Parser(parameters.valueBytes!).nextObject();
+        if (inner is ASN1ObjectIdentifier) {
+          return inner.objectIdentifierAsString;
         }
       } catch (_) {}
     }
+    return null;
+  }
 
+  /// 按 namedCurve OID 选择曲线; 不支持的曲线直接报错, 避免用错误曲线解析私钥
+  static ECDomainParameters _ecDomainParameters(String? curveOid) {
     var curveName = switch (curveOid) {
       '1.2.840.10045.3.1.7' => 'prime256v1',
+      '1.3.132.0.34' => 'secp384r1',
       '1.3.132.0.35' => 'secp521r1',
-      _ => 'secp384r1',
+      _ => throw ArgumentError('Unsupported EC curve: ${curveOid ?? 'not specified'}'),
     };
-    return ECPrivateKey(d, ECDomainParameters(curveName));
+    return ECDomainParameters(curveName);
+  }
+
+  /// 由私钥推导公钥编码, 用于与证书公钥比对
+  ///
+  /// EC 返回非压缩点 (0x04||X||Y), RSA 返回 DER RSAPublicKey
+  static Uint8List publicKeyBytes(AsymmetricKey privateKey) {
+    if (privateKey is ECPrivateKey) {
+      var parameters = privateKey.parameters;
+      var publicPoint = parameters == null ? null : parameters.G * privateKey.d;
+      if (publicPoint == null) {
+        throw ArgumentError('Unable to derive the EC public key');
+      }
+      return publicPoint.getEncoded(false);
+    }
+    if (privateKey is RSAPrivateKey) {
+      var exponent = privateKey.publicExponent;
+      if (exponent == null) {
+        throw ArgumentError('Unable to derive the RSA public exponent');
+      }
+      var sequence = ASN1Sequence();
+      sequence.add(ASN1Integer(privateKey.modulus));
+      sequence.add(ASN1Integer(exponent));
+      return sequence.encode();
+    }
+    throw ArgumentError('Unsupported private key type: ${privateKey.runtimeType}');
   }
 
   //
