@@ -399,8 +399,8 @@ class CertificateManager {
 
     var caFile = await CertificateManager.certificateFile();
     var keyFile = await CertificateManager.privateKeyFile();
-    if (decodePkcs12.length < 2) {
-      throw Exception('Invalid pkcs12 file');
+    if (decodePkcs12.length < 2 || !decodePkcs12[0].contains('PRIVATE KEY')) {
+      throw Exception('Invalid pkcs12 file: private key or certificate missing');
     }
 
     await keyFile.writeAsString(decodePkcs12[0]);

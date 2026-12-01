@@ -281,13 +281,16 @@ class X509Utils {
       extensionTopSequence.add(skiSequence);
 
       // Add authority key identifier 2.5.29.35, pointing at the CA's key
-      var aki = _authorityKeyIdentifier(caRoot) ?? ski;
-      var akiValue = ASN1Sequence();
-      akiValue.add(ASN1Object(tag: 0x80)..valueBytes = aki);
-      var akiSequence = ASN1Sequence();
-      akiSequence.add(ASN1ObjectIdentifier.fromIdentifierString('2.5.29.35'));
-      akiSequence.add(ASN1OctetString(octets: akiValue.encode()));
-      extensionTopSequence.add(akiSequence);
+      // (omit when the CA key id cannot be derived, rather than writing a wrong one)
+      var aki = _authorityKeyIdentifier(caRoot);
+      if (aki != null) {
+        var akiValue = ASN1Sequence();
+        akiValue.add(ASN1Object(tag: 0x80)..valueBytes = aki);
+        var akiSequence = ASN1Sequence();
+        akiSequence.add(ASN1ObjectIdentifier.fromIdentifierString('2.5.29.35'));
+        akiSequence.add(ASN1OctetString(octets: akiValue.encode()));
+        extensionTopSequence.add(akiSequence);
+      }
 
       var extObj = ASN1Object(tag: 0xA3);
       extObj.valueBytes = extensionTopSequence.encode();
@@ -938,11 +941,7 @@ class X509Utils {
     blockEncryptionType.add(ASN1ObjectIdentifier.fromName('rsaEncryption'));
     blockEncryptionType.add(ASN1Null());
 
-    var publicKeySequence = ASN1Sequence();
-    publicKeySequence.add(ASN1Integer(publicKey.modulus));
-    publicKeySequence.add(ASN1Integer(publicKey.exponent));
-
-    var blockPublicKey = ASN1BitString(stringValues: publicKeySequence.encode());
+    var blockPublicKey = ASN1BitString(stringValues: _subjectPublicKeyBytes(publicKey));
 
     var outer = ASN1Sequence();
     outer.add(blockEncryptionType);
