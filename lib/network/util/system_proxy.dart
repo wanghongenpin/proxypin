@@ -22,6 +22,7 @@ import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/utils/ip.dart';
 import 'package:proxypin/utils/lang.dart';
 import 'package:proxy_manager/proxy_manager.dart';
+import 'package:proxy_manager/proxy_manager_platform_interface.dart';
 
 /// @author wanghongen
 /// 2023/7/26
@@ -342,6 +343,21 @@ class MacSystemProxy extends SystemProxy {
 }
 
 class WindowsSystemProxy extends SystemProxy {
+  WindowsSystemProxy({Future<ProcessResult> Function(String, List<String>)? run}) : _runProcess = run ?? Process.run;
+
+  final Future<ProcessResult> Function(String, List<String>) _runProcess;
+
+  @override
+  Future<void> _setSystemProxy(int port, bool sslSetting, String proxyPassDomains) async {
+    await _setProxyPassDomains(proxyPassDomains);
+    // The ProxyManager wrapper returns before its platform call completes.
+    await ProxyManagerPlatform.instance.setSystemProxy(
+      sslSetting ? ProxyTypes.https : ProxyTypes.http,
+      '127.0.0.1',
+      port,
+    );
+  }
+
   ///设置windows代理是否启用
   @override
   Future<void> _setProxyEnable(bool proxyEnable, bool sslSetting) async {
@@ -390,13 +406,17 @@ class WindowsSystemProxy extends SystemProxy {
     logger.i('set proxyPassDomains, stdout: $results');
   }
 
-  static Future<String> _internetSettings(String cmd, List<String> args) async {
-    return Process.run('reg', [
+  Future<String> _internetSettings(String cmd, List<String> args) async {
+    final result = await _runProcess('reg', [
       cmd,
       'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings',
       '/v',
       ...args,
-    ]).then((results) => results.stdout.toString());
+    ]);
+    if (cmd == 'add' && result.exitCode != 0) {
+      throw StateError('Could not set Windows ${args.first} (${result.exitCode}): ${result.stderr}');
+    }
+    return result.stdout.toString();
   }
 }
 

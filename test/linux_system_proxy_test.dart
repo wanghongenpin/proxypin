@@ -246,6 +246,57 @@ void main() {
     expect(server.isRunning, isFalse);
   });
 
+  test('Windows waits for proxy activation and keeps listening when registry cleanup fails', () async {
+    const channel = MethodChannel('proxy_manager');
+    final activation = Completer<void>();
+    final entered = Completer<void>();
+    final messenger = binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'setSystemProxy');
+      entered.complete();
+      await activation.future;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    var rejectCleanup = true;
+    final writtenKeys = <String>[];
+    final windows = WindowsSystemProxy(
+      run: (tool, args) async {
+        expect(tool, 'reg');
+        expect(args.first, 'add');
+        final key = args[3];
+        writtenKeys.add(key);
+        return rejectCleanup && key == 'ProxyEnable'
+            ? ProcessResult(1, 1, '', 'Access denied')
+            : ProcessResult(1, 0, '', '');
+      },
+    );
+    final server = ProxyServer(Configuration.fromJson({'port': 0, 'enableSystemProxy': true}), systemProxy: windows);
+    addTearDown(() {
+      if (!activation.isCompleted) activation.complete();
+      rejectCleanup = false;
+      return server.stop();
+    });
+
+    final started = server.start();
+    await entered.future;
+    final stopped = server.stop();
+    expect(writtenKeys, ['ProxyOverride']);
+    final cleanupFailed = expectLater(stopped, throwsStateError);
+    activation.complete();
+    await started;
+    await CertificateManager.initCAConfig();
+    await cleanupFailed;
+    expect(server.isRunning, isTrue);
+    expect(writtenKeys, ['ProxyOverride', 'ProxyEnable']);
+
+    rejectCleanup = false;
+    await server.stop();
+    expect(server.isRunning, isFalse);
+    expect(writtenKeys, ['ProxyOverride', 'ProxyEnable', 'ProxyEnable']);
+  });
+
   test('an immediate stop waits for startup and restores the system proxy', () async {
     final environment = Platform.environment;
     expect(lifecycleHome, startsWith('${Directory.systemTemp.path}/proxypin-lifecycle-'));
