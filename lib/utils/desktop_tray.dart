@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:nativeapi/nativeapi.dart';
-import 'package:nativeapi_flutter/nativeapi_flutter.dart' show ImageAsset;
+import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/utils/window_gateway.dart';
 import 'package:tray_manager/tray_manager.dart';
 
@@ -11,7 +10,7 @@ class DesktopTrayManager {
 
   DesktopTrayManager._();
 
-  bool _initialized = false;
+  Future<void>? _initializing;
   Future<void> Function()? _quitHandler;
 
   TrayIcon? _trayIcon;
@@ -28,13 +27,9 @@ class DesktopTrayManager {
 
   String _text(String zh, String en) => Platform.localeName.startsWith('zh') ? zh : en;
 
-  Future<void> ensureInitialized() async {
-    if (_initialized) {
-      return;
-    }
+  Future<void> ensureInitialized() => _initializing ??= Future.microtask(_initialize);
 
-    _initialized = true;
-
+  Future<void> _initialize() async {
     try {
       final trayIcon = TrayIcon.create();
       if (trayIcon == null) {
@@ -42,10 +37,9 @@ class DesktopTrayManager {
       }
       _trayIcon = trayIcon;
 
-      final icon = ImageAsset.fromAsset('assets/icon.ico');
-      if (icon != null) {
-        trayIcon.icon = icon;
-      }
+      final icon = ImageAsset.fromAsset(Platform.isLinux ? 'assets/icon.png' : 'assets/icon.ico');
+      if (icon == null) throw StateError('failed to load tray icon image');
+      trayIcon.icon = icon;
       trayIcon.setTooltip('ProxyPin');
 
       final menu = Menu.create();
@@ -54,33 +48,26 @@ class DesktopTrayManager {
       }
       _contextMenu = menu;
 
-      final showWindowItem = MenuItem.createWithLabelAndType(
-        _text('显示窗口', 'Show window'),
-        MenuItemType.normal,
-      );
-      final quitItem = MenuItem.createWithLabelAndType(
-        _text('退出', 'Quit'),
-        MenuItemType.normal,
-      );
-      if (showWindowItem != null) {
-        _showWindowItem = showWindowItem;
-        _showWindowListener = showWindowItem.addListener((event) {
-          if (event is MenuItemClickedEvent) {
-            unawaited(restoreWindow());
-          }
-        });
-        menu.addItem(showWindowItem);
+      final showWindowItem = MenuItem.createWithLabelAndType(_text('显示窗口', 'Show window'), MenuItemType.normal);
+      final quitItem = MenuItem.createWithLabelAndType(_text('退出', 'Quit'), MenuItemType.normal);
+      _showWindowItem = showWindowItem;
+      _quitItem = quitItem;
+      if (showWindowItem == null || quitItem == null) {
+        throw StateError('failed to create native tray menu items');
       }
+      _showWindowListener = showWindowItem.addListener((event) {
+        if (event is MenuItemClickedEvent) {
+          unawaited(restoreWindow());
+        }
+      });
+      menu.addItem(showWindowItem);
       menu.addSeparator();
-      if (quitItem != null) {
-        _quitItem = quitItem;
-        _quitListener = quitItem.addListener((event) {
-          if (event is MenuItemClickedEvent) {
-            unawaited(_quitHandler?.call() ?? exitApp());
-          }
-        });
-        menu.addItem(quitItem);
-      }
+      _quitListener = quitItem.addListener((event) {
+        if (event is MenuItemClickedEvent) {
+          unawaited(_quitHandler?.call() ?? exitApp());
+        }
+      });
+      menu.addItem(quitItem);
 
       // 左键单击恢复窗口；右键由触发器自动弹出菜单（Linux 面板只认触发器，不回传点击事件）
       _iconListener = trayIcon.addListener((event) {
@@ -100,8 +87,37 @@ class DesktopTrayManager {
   }
 
   Future<void> showToTray() async {
+    if (Platform.isLinux && !await _hasStatusNotifierHost()) {
+      throw StateError('No StatusNotifier host is available');
+    }
     await ensureInitialized();
     await windowGateway.hide();
+  }
+
+  Future<bool> _hasStatusNotifierHost() async {
+    for (final watcher in const ['org.kde.StatusNotifierWatcher', 'com.canonical.StatusNotifierWatcher']) {
+      try {
+        final result = await Process.run('gdbus', [
+          'call',
+          '--session',
+          '--timeout',
+          '1',
+          '--dest',
+          watcher,
+          '--object-path',
+          '/StatusNotifierWatcher',
+          '--method',
+          'org.freedesktop.DBus.Properties.Get',
+          watcher,
+          'IsStatusNotifierHostRegistered',
+        ]);
+        if (result.exitCode == 0 && result.stdout.toString().trim() == '(<true>,)') return true;
+      } on ProcessException catch (error) {
+        logger.w('Cannot check the Linux tray host: $error');
+        break;
+      }
+    }
+    return false;
   }
 
   Future<void> restoreWindow() async {
@@ -143,7 +159,7 @@ class DesktopTrayManager {
       _iconListener = null;
       _showWindowListener = null;
       _quitListener = null;
-      _initialized = false;
+      _initializing = null;
     }
   }
 }
