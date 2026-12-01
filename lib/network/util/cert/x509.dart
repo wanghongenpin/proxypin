@@ -173,7 +173,10 @@ class X509Utils {
     var signatureAlgorithmOi = signatureAlgorithm ?? caRoot.signatureAlgorithm;
     var blockProtocol = ASN1Sequence();
     blockProtocol.add(ASN1ObjectIdentifier.fromIdentifierString(signatureAlgorithmOi));
-    blockProtocol.add(ASN1Null());
+    // ECDSA 的 AlgorithmIdentifier 参数必须省略(RFC 5758), RSA 才带 NULL
+    if (privateKey is! ECPrivateKey) {
+      blockProtocol.add(ASN1Null());
+    }
     data.add(blockProtocol);
 
     issuer ??= Map.from(caRoot.subject);
@@ -215,13 +218,16 @@ class X509Utils {
 
     // Add Extensions
 
-    if (Lists.isNotEmpty(sans) || keyUsage != null || Lists.isNotEmpty(extKeyUsage)) {
+    if (Lists.isNotEmpty(sans) || keyUsage != null || Lists.isNotEmpty(extKeyUsage) || basicConstraints != null) {
       var extensionTopSequence = ASN1Sequence();
 
       // Add basic constraints 2.5.29.19
       if (basicConstraints != null) {
         var basicConstraintsValue = ASN1Sequence();
-        basicConstraintsValue.add(ASN1Boolean(basicConstraints.isCA));
+        // DER: ca 的 DEFAULT 是 FALSE, 为 false 时必须省略, 否则严格解析器报 EncodedDefault
+        if (basicConstraints.isCA) {
+          basicConstraintsValue.add(ASN1Boolean(true));
+        }
         if (basicConstraints.pathLenConstraint != null) {
           basicConstraintsValue.add(ASN1Integer(BigInt.from(basicConstraints.pathLenConstraint!)));
         }
@@ -266,6 +272,22 @@ class X509Utils {
       if (extKeyUsageSequence != null) {
         extensionTopSequence.add(extKeyUsageSequence);
       }
+
+      // Add subject key identifier 2.5.29.14 (SHA-1 of the subjectPublicKey BIT STRING)
+      var ski = CryptoUtils.getHashPlain(_subjectPublicKeyBytes(publicKey), algorithmName: 'SHA-1');
+      var skiSequence = ASN1Sequence();
+      skiSequence.add(ASN1ObjectIdentifier.fromIdentifierString('2.5.29.14'));
+      skiSequence.add(ASN1OctetString(octets: ASN1OctetString(octets: ski).encode()));
+      extensionTopSequence.add(skiSequence);
+
+      // Add authority key identifier 2.5.29.35, pointing at the CA's key
+      var aki = _authorityKeyIdentifier(caRoot) ?? ski;
+      var akiValue = ASN1Sequence();
+      akiValue.add(ASN1Object(tag: 0x80)..valueBytes = aki);
+      var akiSequence = ASN1Sequence();
+      akiSequence.add(ASN1ObjectIdentifier.fromIdentifierString('2.5.29.35'));
+      akiSequence.add(ASN1OctetString(octets: akiValue.encode()));
+      extensionTopSequence.add(akiSequence);
 
       var extObj = ASN1Object(tag: 0xA3);
       extObj.valueBytes = extensionTopSequence.encode();
@@ -882,6 +904,35 @@ class X509Utils {
   ///
   /// Create  the public key ASN1Sequence for the csr.
   ///
+  /// 公钥 BIT STRING 的内容(RSA RSAPublicKey 的 DER), 用于计算 SKI
+  static Uint8List _subjectPublicKeyBytes(RSAPublicKey publicKey) {
+    var seq = ASN1Sequence();
+    seq.add(ASN1Integer(publicKey.modulus));
+    seq.add(ASN1Integer(publicKey.exponent));
+    return seq.encode();
+  }
+
+  /// 从 CA 证书 PEM 计算 AKI (SHA-1 of its subjectPublicKey)
+  static Uint8List? _authorityKeyIdentifier(X509CertificateData caRoot) {
+    var pem = caRoot.plain;
+    if (pem == null) {
+      return null;
+    }
+    try {
+      var cert = ASN1Parser(CryptoUtils.getBytesFromPEMString(pem)).nextObject() as ASN1Sequence;
+      var tbs = cert.elements!.first as ASN1Sequence;
+      for (var item in tbs.elements!) {
+        if (item is ASN1Sequence && item.elements!.length == 2 && item.elements!.last is ASN1BitString) {
+          var bits = item.elements!.last as ASN1BitString;
+          if (bits.stringValues != null) {
+            return CryptoUtils.getHashPlain(Uint8List.fromList(bits.stringValues!), algorithmName: 'SHA-1');
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   static ASN1Sequence _makePublicKeyBlock(RSAPublicKey publicKey) {
     var blockEncryptionType = ASN1Sequence();
     blockEncryptionType.add(ASN1ObjectIdentifier.fromName('rsaEncryption'));

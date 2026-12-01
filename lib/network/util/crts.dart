@@ -189,6 +189,9 @@ class CertificateManager {
         serialNumber: Random().nextInt(1000000).toString(),
         subject: x509Subject,
         issuerRawBytes: _caSubjectDnBytes,
+        basicConstraints: BasicConstraints(isCA: false),
+        keyUsage: ExtensionKeyUsage(ExtensionKeyUsage.digitalSignature | ExtensionKeyUsage.keyEncipherment),
+        extKeyUsage: [ExtendedKeyUsage.SERVER_AUTH],
         notBefore: notBefore,
         notAfter: notAfter);
   }
