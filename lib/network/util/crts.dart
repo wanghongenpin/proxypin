@@ -150,11 +150,9 @@ class CertificateManager {
     if (_state != StartState.initialized) {
       await initCAConfig();
     }
-    var cer = generate(_caCert!, _serverKeyPair.publicKey as RSAPublicKey, _caPriKey, host);
-    if (_caChainPem.isNotEmpty) {
-      cer = '$cer\n$_caChainPem';
-    }
-    return cer;
+    //只返回叶子证书: iOS 的信任检查(SecCertificateCreateWithData)一次只接受一张证书,
+    //证书链只在 TLS 的 SecurityContext 里附加
+    return generate(_caCert!, _serverKeyPair.publicKey as RSAPublicKey, _caPriKey, host);
   }
 
   /// 生成证书
@@ -404,16 +402,13 @@ class CertificateManager {
   ///import p12文件
   static Future<void> importPkcs12(Uint8List pkcs12, String? password) async {
     var decodePkcs12 = Pkcs12.parsePkcs12(pkcs12, password: password);
-    if (decodePkcs12.length < 2 || !decodePkcs12[0].contains('PRIVATE KEY')) {
-      throw Exception('Invalid pkcs12 file: private key or certificate missing');
-    }
 
-    //p12 内证书顺序没有保证(根证书可能在前面), 按公钥匹配出与私钥配对的 CA 证书
+    //p12 内 safe bag 顺序没有保证(私钥、根证书都可能在前面), 按公钥匹配私钥与 CA 证书
     var selection = selectCaFromPems(decodePkcs12);
 
     var caFile = await CertificateManager.certificateFile();
     var keyFile = await CertificateManager.privateKeyFile();
-    await keyFile.writeAsString(decodePkcs12[0]);
+    await keyFile.writeAsString(selection.key);
     await caFile.writeAsString(selection.ca);
 
     //其余证书去重后作为中间链保存; 没有则清除旧链
@@ -431,44 +426,67 @@ class CertificateManager {
     initCAConfig();
   }
 
-  /// 从 p12 解出的 PEM(私钥 + N 张证书)中选出与私钥配对的 CA 证书
+  /// 从 p12 解出的 PEM 中选出私钥及其配对的 CA 证书
   ///
-  /// p12 里证书 bag 的顺序没有保证, 不能按固定下标取; 这里比对公钥,
-  /// 其余证书按原顺序去重后作为中间证书链
-  static ({String ca, List<String> chain}) selectCaFromPems(List<String> pems) {
-    var keyBytes = CryptoUtils.publicKeyBytes(CryptoUtils.privateKeyFromPem(pems[0]));
+  /// safe bag 的顺序没有保证(私钥、根证书都可能在首位), 因此按公钥身份匹配;
+  /// 只有证书会进入证书链(私钥 bag 不能写进 ca_chain.pem), 并按签发关系排序
+  static ({String key, String ca, List<String> chain}) selectCaFromPems(List<String> pems) {
+    var keys = pems.where((pem) => pem.contains('PRIVATE KEY')).toList();
+    var certificates = pems.where((pem) => pem.contains('CERTIFICATE')).toList();
+    if (keys.isEmpty || certificates.isEmpty) {
+      throw Exception('Invalid pkcs12 file: private key or certificate missing');
+    }
 
-    String? caPem;
-    for (var pem in pems.skip(1)) {
-      var certKeyBytes = X509Utils.subjectPublicKeyBytesFromPem(pem);
-      if (certKeyBytes != null && _bytesEqual(certKeyBytes, keyBytes)) {
-        caPem = pem;
-        break;
+    for (var keyPem in keys) {
+      var identity = CryptoUtils.publicKeyIdentity(CryptoUtils.privateKeyFromPem(keyPem));
+      for (var certPem in certificates) {
+        if (X509Utils.subjectPublicKeyIdentity(certPem) == identity) {
+          var rest = certificates.where((pem) => pem != certPem).toList();
+          return (key: keyPem, ca: certPem, chain: _orderChain(certPem, rest));
+        }
       }
     }
-    if (caPem == null) {
-      throw Exception('Invalid pkcs12 file: no certificate matches the private key');
+    throw Exception('Invalid pkcs12 file: no certificate matches the private key');
+  }
+
+  /// 按签发关系排列中间证书: 紧挨着 CA 的签发证书在前, 依次向上直到根
+  ///
+  /// p12 里证书顺序任意, 直接下发可能出现 root -> intermediate 这种逆序。
+  /// 交叉签名的 CA 会有多张同名(同公钥)但签发者不同的证书, 一张走完后换下一个变体继续向上,
+  /// 这样每条到根的路径都是有序的; 与路径无关的证书去重后放在最后
+  static List<String> _orderChain(String caPem, List<String> candidates) {
+    var ca = X509Utils.x509CertificateFromPem(caPem);
+    var caSubject = _dnKey(ca.subject);
+    var chain = <String>[];
+    var pool = [...candidates];
+    var current = ca;
+
+    while (pool.isNotEmpty) {
+      var issuer = _dnKey(current.issuer);
+      var index = pool.indexWhere((pem) => _dnKey(X509Utils.x509CertificateFromPem(pem).subject) == issuer);
+      if (index < 0) {
+        //交叉签名的同名证书: 换一个签发者不同的变体继续向上
+        index = pool.indexWhere((pem) => _dnKey(X509Utils.x509CertificateFromPem(pem).subject) == caSubject);
+      }
+      if (index < 0) {
+        break;
+      }
+      var pem = pool.removeAt(index);
+      chain.add(pem);
+      current = X509Utils.x509CertificateFromPem(pem);
     }
 
-    var chain = <String>[];
-    for (var pem in pems.skip(1)) {
-      if (pem != caPem && !chain.contains(pem)) {
+    for (var pem in pool) {
+      if (!chain.contains(pem)) {
         chain.add(pem);
       }
     }
-    return (ca: caPem, chain: chain);
+    return chain;
   }
 
-  static bool _bytesEqual(Uint8List a, Uint8List b) {
-    if (a.length != b.length) {
-      return false;
-    }
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) {
-        return false;
-      }
-    }
-    return true;
+  static String _dnKey(Map<String, String?> dn) {
+    var entries = dn.entries.map((entry) => '${entry.key}=${entry.value}').toList()..sort();
+    return entries.join('|');
   }
 
   /// 获取证书详细信息

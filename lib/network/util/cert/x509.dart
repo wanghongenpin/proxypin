@@ -935,6 +935,40 @@ class X509Utils {
     return null;
   }
 
+  /// 证书公钥的身份值, 与 [CryptoUtils.publicKeyIdentity] 对应
+  ///
+  /// RSA 取 SPKI 里的 modulus; EC 取公钥点的 X 坐标, 压缩点(0x02/0x03)与非压缩点(0x04)都能识别
+  static BigInt? subjectPublicKeyIdentity(String pem) {
+    try {
+      var cert = ASN1Parser(CryptoUtils.getBytesFromPEMString(pem)).nextObject() as ASN1Sequence;
+      var tbs = cert.elements!.first as ASN1Sequence;
+      for (var item in tbs.elements!) {
+        if (item is! ASN1Sequence || item.elements!.length != 2 || item.elements!.last is! ASN1BitString) {
+          continue;
+        }
+        var algorithm = item.elements!.first as ASN1Sequence;
+        var algorithmOid = (algorithm.elements!.first as ASN1ObjectIdentifier).objectIdentifierAsString;
+        var publicKey = Uint8List.fromList((item.elements!.last as ASN1BitString).stringValues!);
+
+        if (algorithmOid == '1.2.840.113549.1.1.1') {
+          var rsaKey = ASN1Parser(publicKey).nextObject() as ASN1Sequence;
+          return (rsaKey.elements!.first as ASN1Integer).integer;
+        }
+        if (algorithmOid == '1.2.840.10045.2.1') {
+          // 0x04||X||Y(非压缩) 或 0x02/0x03||X(压缩), 两种编码的 X 相同
+          var xLength = publicKey[0] == 0x04 ? (publicKey.length - 1) ~/ 2 : publicKey.length - 1;
+          var x = BigInt.zero;
+          for (var byte in publicKey.sublist(1, 1 + xLength)) {
+            x = (x << 8) | BigInt.from(byte);
+          }
+          return x;
+        }
+        return null;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   /// 签发方的 keyIdentifier: 优先取 CA 证书 SKI 扩展(2.5.29.14)的值, 没有 SKI 时取其 subjectPublicKey 的 SHA-1
   ///
   /// 不能一律用公钥哈希: 客户端(如 OpenSSL 的 X509_check_akid)直接比对叶子的 AKI 与 CA 的 SKI,
@@ -957,22 +991,10 @@ class X509Utils {
 
   /// 证书是否由自身公钥对应的私钥签名(自签), 此时 AKI 即 SKI
   static bool _signedWithSubjectKey(RSAPublicKey publicKey, AsymmetricKey privateKey) {
-    Uint8List signerKeyBytes;
-    try {
-      signerKeyBytes = CryptoUtils.publicKeyBytes(privateKey);
-    } catch (_) {
+    if (privateKey is! RSAPrivateKey) {
       return false;
     }
-    var subjectKeyBytes = _subjectPublicKeyBytes(publicKey);
-    if (signerKeyBytes.length != subjectKeyBytes.length) {
-      return false;
-    }
-    for (var i = 0; i < subjectKeyBytes.length; i++) {
-      if (signerKeyBytes[i] != subjectKeyBytes[i]) {
-        return false;
-      }
-    }
-    return true;
+    return privateKey.modulus == publicKey.modulus;
   }
 
   /// 证书 SKI 扩展(2.5.29.14)里的 keyIdentifier, 没有该扩展返回 null

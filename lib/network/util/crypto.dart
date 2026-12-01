@@ -256,27 +256,27 @@ class CryptoUtils {
     return ECDomainParameters(curveName);
   }
 
-  /// 由私钥推导公钥编码, 用于与证书公钥比对
+  /// 私钥对应公钥的身份值, 用于私钥与证书配对
   ///
-  /// EC 返回非压缩点 (0x04||X||Y), RSA 返回 DER RSAPublicKey
-  static Uint8List publicKeyBytes(AsymmetricKey privateKey) {
+  /// RSA 只取 modulus: 私钥里不一定编码了公钥指数, PointyCastle 重算出的指数
+  /// (d 关于 lcm(p-1,q-1) 的逆) 与原指数可能不同, 比较指数会误判;
+  /// EC 取公钥点的 X 坐标: 压缩点(0x02/0x03)与非压缩点(0x04)的 X 相同
+  static BigInt publicKeyIdentity(AsymmetricKey privateKey) {
     if (privateKey is ECPrivateKey) {
       var parameters = privateKey.parameters;
       var publicPoint = parameters == null ? null : parameters.G * privateKey.d;
-      if (publicPoint == null) {
+      var x = publicPoint?.x?.toBigInteger();
+      if (x == null) {
         throw ArgumentError('Unable to derive the EC public key');
       }
-      return publicPoint.getEncoded(false);
+      return x;
     }
     if (privateKey is RSAPrivateKey) {
-      var exponent = privateKey.publicExponent;
-      if (exponent == null) {
-        throw ArgumentError('Unable to derive the RSA public exponent');
+      var modulus = privateKey.modulus;
+      if (modulus == null) {
+        throw ArgumentError('Unable to read the RSA modulus');
       }
-      var sequence = ASN1Sequence();
-      sequence.add(ASN1Integer(privateKey.modulus));
-      sequence.add(ASN1Integer(exponent));
-      return sequence.encode();
+      return modulus;
     }
     throw ArgumentError('Unsupported private key type: ${privateKey.runtimeType}');
   }

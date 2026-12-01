@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pointycastle/api.dart';
 import 'package:pointycastle/asn1/asn1_parser.dart';
@@ -12,6 +14,7 @@ import 'package:pointycastle/asn1/primitives/asn1_sequence.dart';
 import 'package:pointycastle/asymmetric/api.dart';
 import 'package:pointycastle/ecc/api.dart';
 import 'package:proxypin/network/util/cert/basic_constraints.dart';
+import 'package:proxypin/network/util/cert/cert_data.dart';
 import 'package:proxypin/network/util/cert/extension.dart';
 import 'package:proxypin/network/util/cert/key_usage.dart';
 import 'package:proxypin/network/util/cert/pkcs12.dart';
@@ -89,6 +92,44 @@ String _rsaCertificate(String templatePem, String commonName) {
 }
 
 String _subjectOf(String pem) => X509Utils.x509CertificateFromPem(pem).subject.values.join(',');
+
+/// 以 [template] 为模板签发一张 CA 证书
+String _issue(X509CertificateData template, RSAPublicKey publicKey, RSAPrivateKey signerKey, String subject,
+    String issuer) {
+  return X509Utils.generateSelfSignedCertificate(
+    template,
+    publicKey,
+    signerKey,
+    30,
+    signatureAlgorithm: X509Utils.signatureAlgorithmFor(signerKey),
+    subject: {'CN': subject},
+    issuer: {'CN': issuer},
+    basicConstraints: BasicConstraints(isCA: true),
+  );
+}
+
+
+/// OpenSSL 生成的 RSA 单证书 p12(密码 1234)。
+/// 私钥里的 d 按 lcm(p-1,q-1) 计算, PointyCastle 重算出的公钥指数与原指数不同
+const opensslRsaP12Base64 = '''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''';
+
+/// 压缩点(0x02/0x03)编码的 P-256 CA 证书, 与 compressedP256KeyPem 配对。
+/// SPKI 点编码由未压缩改写为压缩, 签名未重算, 仅用于公钥匹配
+const compressedP256CertPem = '''-----BEGIN CERTIFICATE-----
+MIIBMDCB16ADAgECAhR0x1gzyck2+H9C7X+C/k7gHQnClDAKBggqhkjOPQQDAjAe
+MRwwGgYDVQQDDBNDb21wcmVzc2VkIFAtMjU2IENBMB4XDTI2MTEzMDE1NDk1MFoX
+DTM2MTEyODE1NDk1MFowHjEcMBoGA1UEAwwTQ29tcHJlc3NlZCBQLTI1NiBDQTA5
+MBMGByqGSM49AgEGCCqGSM49AwEHAyIAA6isUgnlZUdhdJKkuAIe0c3g6J9MJZWy
+pFFGd64MsLw4oxMwETAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0gAMEUC
+IQDfK2zSQxsImwn7RwvL4Yv6M6Uoor3hqcHexo65Yzw+VwIgNOawvdSH2hin7lTU
+FgvDDqc9BXcBfGSTI6NyMG0UmM0=
+-----END CERTIFICATE-----''';
+
+const compressedP256KeyPem = '''-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgbXy7WEs0gMDYRLZQ
+Sx0FuV2CuO34h1XRDelSCh66beuhRANCAASorFIJ5WVHYXSSpLgCHtHN4OifTCWV
+sqRRRneuDLC8OF6HkaoA4h8k0p2SD6pjYMBEES/F5qSmonTQk+4LPP1l
+-----END PRIVATE KEY-----''';
 
 /// 收集 tbsCertificate 中 extensions([3] EXPLICIT) 内所有扩展 OID
 Set<String> _extensionOids(ASN1Sequence tbs) {
@@ -323,8 +364,8 @@ void main() {
 
     var selection = CertificateManager.selectCaFromPems(pems);
     expect(_subjectOf(selection.ca), 'Test EC CA');
-    expect(selection.chain.length, 1);
-    expect(_subjectOf(selection.chain.first), 'Other Root');
+    // 无关证书不在签发路径上, 排在路径之后保留
+    expect(selection.chain.map(_subjectOf).toList(), ['Other Root']);
   });
 
   test('p12 export keeps the imported chain (round trip)', () {
@@ -346,6 +387,85 @@ void main() {
     expect(pems.length, 2);
     expect(pems.first, contains('PRIVATE KEY'));
     expect(_subjectOf(CertificateManager.selectCaFromPems(pems).ca), 'Test EC CA');
+  });
+
+  test('openssl RSA p12 still imports (public exponent is not compared)', () {
+    var pems = Pkcs12.parsePkcs12(base64.decode(opensslRsaP12Base64), password: '1234');
+    var selection = CertificateManager.selectCaFromPems(pems);
+    expect(_subjectOf(selection.ca), 'Test RSA CA');
+    expect(selection.chain, isEmpty);
+  });
+
+  test('compressed EC certificate matches the uncompressed private key', () {
+    var key = CryptoUtils.privateKeyFromPem(compressedP256KeyPem);
+    expect((key as ECPrivateKey).parameters?.domainName, 'prime256v1');
+    expect(X509Utils.subjectPublicKeyIdentity(compressedP256CertPem), CryptoUtils.publicKeyIdentity(key));
+  });
+
+  test('only certificates are persisted into the chain', () {
+    var otherKeyPem =
+        CryptoUtils.encodeRSAPrivateKeyToPem(CryptoUtils.generateRSAKeyPair().privateKey as RSAPrivateKey);
+    var otherCertPem = _rsaCertificate(ecCaCertPem, 'Other Root');
+
+    // 第一个私钥与任何证书都不配对, 第二个私钥才是 p12 的私钥
+    var selection = CertificateManager.selectCaFromPems([otherKeyPem, otherCertPem, ecCaKeyPem, ecCaCertPem]);
+    expect(selection.key, ecCaKeyPem);
+    expect(_subjectOf(selection.ca), 'Test EC CA');
+    expect(selection.chain.every((pem) => pem.contains('CERTIFICATE')), isTrue);
+    expect(selection.chain.any((pem) => pem.contains('PRIVATE KEY')), isFalse);
+  });
+
+  test('chain is ordered from the CA up to the root', () {
+    var template = X509Utils.x509CertificateFromPem(ecCaCertPem);
+
+    var rootKeys = CryptoUtils.generateRSAKeyPair();
+    var rootPri = rootKeys.privateKey as RSAPrivateKey;
+    var rootPem = _issue(template, rootKeys.publicKey as RSAPublicKey, rootPri, 'Root CA', 'Root CA');
+
+    var intermediateKeys = CryptoUtils.generateRSAKeyPair();
+    var intermediatePem =
+        _issue(template, intermediateKeys.publicKey as RSAPublicKey, rootPri, 'Intermediate CA', 'Root CA');
+
+    var caKeys = CryptoUtils.generateRSAKeyPair();
+    var caPri = caKeys.privateKey as RSAPrivateKey;
+    var caPem = _issue(template, caKeys.publicKey as RSAPublicKey, caPri, 'Leaf CA', 'Intermediate CA');
+    var caKeyPem = CryptoUtils.encodeRSAPrivateKeyToPem(caPri);
+
+    // p12 里的顺序是根在前、CA 在后
+    var selection = CertificateManager.selectCaFromPems([caKeyPem, rootPem, caPem, intermediatePem]);
+    expect(_subjectOf(selection.ca), 'Leaf CA');
+    expect(selection.chain.map(_subjectOf).toList(), ['Intermediate CA', 'Root CA']);
+  });
+
+  test('cross-signed CA variants are followed to a complete path', () {
+    var template = X509Utils.x509CertificateFromPem(ecCaCertPem);
+    var caKeys = CryptoUtils.generateRSAKeyPair();
+    var rootAKeys = CryptoUtils.generateRSAKeyPair();
+    var rootBKeys = CryptoUtils.generateRSAKeyPair();
+
+    var rootBPem = _issue(template, rootBKeys.publicKey as RSAPublicKey, rootBKeys.privateKey as RSAPrivateKey, 'Root B', 'Root B');
+    var variantA = _issue(template, caKeys.publicKey as RSAPublicKey, rootAKeys.privateKey as RSAPrivateKey, 'Leaf CA', 'Root A');
+    var variantB = _issue(template, caKeys.publicKey as RSAPublicKey, rootBKeys.privateKey as RSAPrivateKey, 'Leaf CA', 'Root B');
+    var caKeyPem = CryptoUtils.encodeRSAPrivateKeyToPem(caKeys.privateKey as RSAPrivateKey);
+
+    // 选中的是 Root A 签发的变体, Root A 不在包里; 换 Root B 签发的同名变体继续向上
+    var selection = CertificateManager.selectCaFromPems([caKeyPem, variantA, variantB, rootBPem]);
+    expect(_subjectOf(selection.ca), 'Leaf CA');
+    expect(selection.chain.map(_subjectOf).toList(), ['Leaf CA', 'Root B']);
+  });
+
+  test('leaf PEM for the iOS trust check stays a single certificate', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    var dir = await Directory.systemTemp.createTemp('proxypin_cert_test');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (call) async => dir.path);
+
+    // 模拟导入过带链的 CA: 链已在 ca_chain.pem 里
+    await File('${dir.path}/ca_chain.pem').writeAsString(compressedP256CertPem);
+
+    var leafPem = await CertificateManager.generateLeafCertificatePem('example.com');
+    expect('BEGIN CERTIFICATE'.allMatches(leafPem).length, 1);
+    expect(leafPem.contains('BEGIN RSA') || leafPem.contains('PRIVATE KEY'), isFalse);
   });
 }
 
