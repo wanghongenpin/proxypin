@@ -1031,10 +1031,7 @@ class _ScriptListState extends State<ScriptList> {
     String? script;
     if (index != null) {
       var scriptManager = await ScriptManager.instance;
-      var scriptItem = widget.scripts[index];
-      if (scriptItem.remoteUrl == null || scriptItem.remoteUrl?.isEmpty == true) {
-        script = await scriptManager.getScript(scriptItem);
-      }
+      script = await scriptManager.getScript(widget.scripts[index]);
     }
     if (!mounted) {
       return;
