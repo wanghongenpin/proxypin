@@ -11,6 +11,7 @@ import 'package:pointycastle/asn1/primitives/asn1_object_identifier.dart';
 import 'package:pointycastle/asn1/primitives/asn1_octet_string.dart';
 import 'package:pointycastle/asn1/primitives/asn1_sequence.dart';
 import 'package:pointycastle/asymmetric/api.dart';
+import 'package:pointycastle/ecc/api.dart';
 import 'package:pointycastle/key_generators/api.dart';
 import 'package:pointycastle/key_generators/rsa_key_generator.dart';
 import 'package:pointycastle/paddings/pkcs7.dart';
@@ -183,6 +184,101 @@ class CryptoUtils {
   static RSAPrivateKey rsaPrivateKeyFromPem(String pem) {
     var bytes = getBytesFromPEMString(pem);
     return rsaPrivateKeyFromDERBytes(bytes);
+  }
+
+  /// Decode a private key from [pem], supporting RSA (PKCS#8) and EC (PKCS#8 / SEC1).
+  ///
+  /// EC keys are returned as [ECPrivateKey] with the curve taken from the namedCurve
+  /// OID; an [ArgumentError] is thrown when the curve is missing or unsupported.
+  static AsymmetricKey privateKeyFromPem(String pem) {
+    var bytes = getBytesFromPEMString(pem);
+    var seq = ASN1Parser(bytes).nextObject() as ASN1Sequence;
+    var elements = seq.elements!;
+
+    // SEC1 ECPrivateKey: [0]=version [1]=privateKey [2]?=[0] parameters
+    if (elements.length >= 2 && elements[1] is ASN1OctetString) {
+      return _ecPrivateKeyFromSec1(elements);
+    }
+
+    // PKCS#8 PrivateKeyInfo: [0]=version [1]=algorithm [2]=privateKey
+    if (elements.length >= 3 && elements[2] is ASN1OctetString) {
+      var algorithm = elements[1] as ASN1Sequence;
+      var algorithmOid = (algorithm.elements![0] as ASN1ObjectIdentifier).objectIdentifierAsString;
+      if (algorithmOid == '1.2.840.10045.2.1') {
+        var curveOid = (algorithm.elements![1] as ASN1ObjectIdentifier).objectIdentifierAsString;
+        var inner = ASN1Parser((elements[2] as ASN1OctetString).octets!).nextObject() as ASN1Sequence;
+        return _ecPrivateKeyFromSec1(inner.elements!, curveOid: curveOid);
+      }
+    }
+
+    return rsaPrivateKeyFromDERBytes(bytes);
+  }
+
+  static ECPrivateKey _ecPrivateKeyFromSec1(List<ASN1Object> elements, {String? curveOid}) {
+    var keyOctets = (elements[1] as ASN1OctetString).octets!;
+    var d = BigInt.zero;
+    for (var b in keyOctets) {
+      d = (d << 8) | BigInt.from(b);
+    }
+
+    if (curveOid == null && elements.length > 2) {
+      curveOid = _curveOidFromSec1Parameters(elements[2]);
+    }
+
+    return ECPrivateKey(d, _ecDomainParameters(curveOid));
+  }
+
+  /// SEC1 ECParameters: 命名曲线被 [0] EXPLICIT 包裹 (A0 07 06 05 2B 81 04 00 22),
+  /// 曲线 OID 在 tag 0xA0 的值里, 而不是顶层对象本身
+  static String? _curveOidFromSec1Parameters(ASN1Object parameters) {
+    if (parameters is ASN1ObjectIdentifier) {
+      return parameters.objectIdentifierAsString;
+    }
+    if (parameters.tag == 0xA0 && parameters.valueBytes != null) {
+      try {
+        var inner = ASN1Parser(parameters.valueBytes!).nextObject();
+        if (inner is ASN1ObjectIdentifier) {
+          return inner.objectIdentifierAsString;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  /// 按 namedCurve OID 选择曲线; 不支持的曲线直接报错, 避免用错误曲线解析私钥
+  static ECDomainParameters _ecDomainParameters(String? curveOid) {
+    var curveName = switch (curveOid) {
+      '1.2.840.10045.3.1.7' => 'prime256v1',
+      '1.3.132.0.34' => 'secp384r1',
+      '1.3.132.0.35' => 'secp521r1',
+      _ => throw ArgumentError('Unsupported EC curve: ${curveOid ?? 'not specified'}'),
+    };
+    return ECDomainParameters(curveName);
+  }
+
+  /// 私钥对应公钥的身份值, 用于私钥与证书配对
+  ///
+  /// RSA 只取 modulus: 私钥里不一定编码了公钥指数, PointyCastle 重算出的指数
+  /// (d 关于 lcm(p-1,q-1) 的逆) 与原指数可能不同, 比较指数会误判;
+  /// EC 取公钥点的 X 坐标: 压缩点(0x02/0x03)与非压缩点(0x04)的 X 相同
+  static BigInt publicKeyIdentity(AsymmetricKey privateKey) {
+    if (privateKey is ECPrivateKey) {
+      var parameters = privateKey.parameters;
+      var publicPoint = parameters == null ? null : parameters.G * privateKey.d;
+      var x = publicPoint?.x?.toBigInteger();
+      if (x == null) {
+        throw ArgumentError('Unable to derive the EC public key');
+      }
+      return x;
+    }
+    if (privateKey is RSAPrivateKey) {
+      var modulus = privateKey.modulus;
+      if (modulus == null) {
+        throw ArgumentError('Unable to read the RSA modulus');
+      }
+      return modulus;
+    }
+    throw ArgumentError('Unsupported private key type: ${privateKey.runtimeType}');
   }
 
   //

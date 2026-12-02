@@ -141,11 +141,13 @@ class X509Utils {
   /// * [extKeyUsage] = The extended key usage definition
   /// * [serialNumber] = The serialnumber. If not set the default will be 1.
   /// * [issuer] = The issuer. If null, the issuer will be the subject of the given csr.
+  /// * [signatureAlgorithm] = The signature algorithm OID to declare and sign with. If null, the
+  /// signature algorithm of [caRoot] is used.
   ///
   static String generateSelfSignedCertificate(
     X509CertificateData caRoot,
     RSAPublicKey publicKey,
-    RSAPrivateKey privateKey,
+    AsymmetricKey privateKey,
     int days, {
     List<String>? sans,
     String serialNumber = '1',
@@ -157,6 +159,7 @@ class X509Utils {
     BasicConstraints? basicConstraints,
     DateTime? notBefore,
     DateTime? notAfter,
+    String? signatureAlgorithm,
   }) {
     var data = ASN1Sequence();
 
@@ -169,9 +172,13 @@ class X509Utils {
     data.add(ASN1Integer(BigInt.parse(serialNumber)));
 
     // Add protocol
+    var signatureAlgorithmOi = signatureAlgorithm ?? caRoot.signatureAlgorithm;
     var blockProtocol = ASN1Sequence();
-    blockProtocol.add(ASN1ObjectIdentifier.fromIdentifierString(caRoot.signatureAlgorithm));
-    blockProtocol.add(ASN1Null());
+    blockProtocol.add(ASN1ObjectIdentifier.fromIdentifierString(signatureAlgorithmOi));
+    // ECDSA 的 AlgorithmIdentifier 参数必须省略(RFC 5758), RSA 才带 NULL
+    if (privateKey is! ECPrivateKey) {
+      blockProtocol.add(ASN1Null());
+    }
     data.add(blockProtocol);
 
     issuer ??= Map.from(caRoot.subject);
@@ -213,13 +220,16 @@ class X509Utils {
 
     // Add Extensions
 
-    if (Lists.isNotEmpty(sans) || keyUsage != null || Lists.isNotEmpty(extKeyUsage)) {
+    if (Lists.isNotEmpty(sans) || keyUsage != null || Lists.isNotEmpty(extKeyUsage) || basicConstraints != null) {
       var extensionTopSequence = ASN1Sequence();
 
       // Add basic constraints 2.5.29.19
       if (basicConstraints != null) {
         var basicConstraintsValue = ASN1Sequence();
-        basicConstraintsValue.add(ASN1Boolean(basicConstraints.isCA));
+        // DER: ca 的 DEFAULT 是 FALSE, 为 false 时必须省略, 否则严格解析器报 EncodedDefault
+        if (basicConstraints.isCA) {
+          basicConstraintsValue.add(ASN1Boolean(true));
+        }
         if (basicConstraints.pathLenConstraint != null) {
           basicConstraintsValue.add(ASN1Integer(BigInt.from(basicConstraints.pathLenConstraint!)));
         }
@@ -265,6 +275,27 @@ class X509Utils {
         extensionTopSequence.add(extKeyUsageSequence);
       }
 
+      // Add subject key identifier 2.5.29.14 (SHA-1 of the subjectPublicKey BIT STRING)
+      var ski = CryptoUtils.getHashPlain(_subjectPublicKeyBytes(publicKey), algorithmName: 'SHA-1');
+      var skiSequence = ASN1Sequence();
+      skiSequence.add(ASN1ObjectIdentifier.fromIdentifierString('2.5.29.14'));
+      skiSequence.add(ASN1OctetString(octets: ASN1OctetString(octets: ski).encode()));
+      extensionTopSequence.add(skiSequence);
+
+      // Add authority key identifier 2.5.29.35. keyIdentifier is the issuing
+      // certificate's SKI: the certificate's own key when it signs itself (a
+      // regenerated root), otherwise the SKI of the CA certificate. Omitted
+      // when it cannot be derived, rather than writing a wrong one.
+      var aki = _signedWithSubjectKey(publicKey, privateKey) ? ski : _authorityKeyIdentifier(caRoot);
+      if (aki != null) {
+        var akiValue = ASN1Sequence();
+        akiValue.add(ASN1Object(tag: 0x80)..valueBytes = aki);
+        var akiSequence = ASN1Sequence();
+        akiSequence.add(ASN1ObjectIdentifier.fromIdentifierString('2.5.29.35'));
+        akiSequence.add(ASN1OctetString(octets: akiValue.encode()));
+        extensionTopSequence.add(akiSequence);
+      }
+
       var extObj = ASN1Object(tag: 0xA3);
       extObj.valueBytes = extensionTopSequence.encode();
 
@@ -274,7 +305,7 @@ class X509Utils {
     var outer = ASN1Sequence();
     outer.add(data);
     outer.add(blockProtocol);
-    var encode = _rsaSign(data.encode(), privateKey, _getDigestFromOi(caRoot.signatureAlgorithm));
+    var encode = _sign(data.encode(), privateKey, _getDigestFromOi(signatureAlgorithmOi));
     outer.add(ASN1BitString(stringValues: encode));
 
     var chunks = Strings.chunk(base64Encode(outer.encode()), 64);
@@ -855,28 +886,167 @@ class X509Utils {
     return ASN1Set(elements: [innerSequence]);
   }
 
-  static Uint8List _rsaSign(Uint8List inBytes, RSAPrivateKey privateKey, String signingAlgorithm) {
+  /// 用 RSA 或 EC 私钥对 [inBytes] 签名
+  ///
+  /// RSA 返回 PKCS#1 签名; EC 使用确定性 ECDSA(RFC 6979), 返回 DER 编码的 SEQUENCE { r, s }
+  static Uint8List _sign(Uint8List inBytes, AsymmetricKey privateKey, String signingAlgorithm) {
+    if (privateKey is ECPrivateKey) {
+      var signer = Signer('$signingAlgorithm/DET-ECDSA');
+      signer.init(true, PrivateKeyParameter<ECPrivateKey>(privateKey));
+      var signature = signer.generateSignature(inBytes) as ECSignature;
+      var sequence = ASN1Sequence();
+      sequence.add(ASN1Integer(signature.r));
+      sequence.add(ASN1Integer(signature.s));
+      return sequence.encode();
+    }
+
     var signer = Signer('$signingAlgorithm/RSA');
-    signer.init(true, PrivateKeyParameter<RSAPrivateKey>(privateKey));
+    signer.init(true, PrivateKeyParameter<RSAPrivateKey>(privateKey as RSAPrivateKey));
 
     var signature = signer.generateSignature(inBytes) as RSASignature;
 
     return signature.bytes;
   }
 
+  /// 公钥 BIT STRING 的内容(RSA RSAPublicKey 的 DER), 即证书里的 subjectPublicKey, 用于计算 SKI
+  static Uint8List _subjectPublicKeyBytes(RSAPublicKey publicKey) {
+    var seq = ASN1Sequence();
+    seq.add(ASN1Integer(publicKey.modulus));
+    seq.add(ASN1Integer(publicKey.exponent));
+    return seq.encode();
+  }
+
+  /// 证书公钥 BIT STRING 的内容: EC 为非压缩点(0x04||X||Y), RSA 为 DER RSAPublicKey
   ///
+  /// 用于把私钥和证书配对(导入 p12 时证书顺序不固定), 以及计算 AKI
+  static Uint8List? subjectPublicKeyBytesFromPem(String pem) {
+    try {
+      var cert = ASN1Parser(CryptoUtils.getBytesFromPEMString(pem)).nextObject() as ASN1Sequence;
+      var tbs = cert.elements!.first as ASN1Sequence;
+      for (var item in tbs.elements!) {
+        if (item is ASN1Sequence && item.elements!.length == 2 && item.elements!.last is ASN1BitString) {
+          var bits = item.elements!.last as ASN1BitString;
+          if (bits.stringValues != null) {
+            return Uint8List.fromList(bits.stringValues!);
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// 证书公钥的身份值, 与 [CryptoUtils.publicKeyIdentity] 对应
+  ///
+  /// RSA 取 SPKI 里的 modulus; EC 取公钥点的 X 坐标, 压缩点(0x02/0x03)与非压缩点(0x04)都能识别
+  static BigInt? subjectPublicKeyIdentity(String pem) {
+    try {
+      var cert = ASN1Parser(CryptoUtils.getBytesFromPEMString(pem)).nextObject() as ASN1Sequence;
+      var tbs = cert.elements!.first as ASN1Sequence;
+      for (var item in tbs.elements!) {
+        if (item is! ASN1Sequence || item.elements!.length != 2 || item.elements!.last is! ASN1BitString) {
+          continue;
+        }
+        var algorithm = item.elements!.first as ASN1Sequence;
+        var algorithmOid = (algorithm.elements!.first as ASN1ObjectIdentifier).objectIdentifierAsString;
+        var publicKey = Uint8List.fromList((item.elements!.last as ASN1BitString).stringValues!);
+
+        if (algorithmOid == '1.2.840.113549.1.1.1') {
+          var rsaKey = ASN1Parser(publicKey).nextObject() as ASN1Sequence;
+          return (rsaKey.elements!.first as ASN1Integer).integer;
+        }
+        if (algorithmOid == '1.2.840.10045.2.1') {
+          // 0x04||X||Y(非压缩) 或 0x02/0x03||X(压缩), 两种编码的 X 相同
+          var xLength = publicKey[0] == 0x04 ? (publicKey.length - 1) ~/ 2 : publicKey.length - 1;
+          var x = BigInt.zero;
+          for (var byte in publicKey.sublist(1, 1 + xLength)) {
+            x = (x << 8) | BigInt.from(byte);
+          }
+          return x;
+        }
+        return null;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// 签发方的 keyIdentifier: 优先取 CA 证书 SKI 扩展(2.5.29.14)的值, 没有 SKI 时取其 subjectPublicKey 的 SHA-1
+  ///
+  /// 不能一律用公钥哈希: 客户端(如 OpenSSL 的 X509_check_akid)直接比对叶子的 AKI 与 CA 的 SKI,
+  /// 而 SKI 不是公钥 SHA-1 的 CA 并不少见, 不一致会导致建链失败
+  static Uint8List? _authorityKeyIdentifier(X509CertificateData caRoot) {
+    var pem = caRoot.plain;
+    if (pem == null) {
+      return null;
+    }
+    var ski = _subjectKeyIdentifierFromPem(pem);
+    if (ski != null) {
+      return ski;
+    }
+    var publicKeyBytes = subjectPublicKeyBytesFromPem(pem);
+    if (publicKeyBytes == null) {
+      return null;
+    }
+    return CryptoUtils.getHashPlain(publicKeyBytes, algorithmName: 'SHA-1');
+  }
+
+  /// 证书是否由自身公钥对应的私钥签名(自签), 此时 AKI 即 SKI
+  static bool _signedWithSubjectKey(RSAPublicKey publicKey, AsymmetricKey privateKey) {
+    if (privateKey is! RSAPrivateKey) {
+      return false;
+    }
+    return privateKey.modulus == publicKey.modulus;
+  }
+
+  /// 证书 SKI 扩展(2.5.29.14)里的 keyIdentifier, 没有该扩展返回 null
+  static Uint8List? _subjectKeyIdentifierFromPem(String pem) {
+    try {
+      var cert = ASN1Parser(CryptoUtils.getBytesFromPEMString(pem)).nextObject() as ASN1Sequence;
+      var tbs = cert.elements!.first as ASN1Sequence;
+      for (var item in tbs.elements!) {
+        if (item.tag != 0xA3) {
+          continue;
+        }
+        var extensions = ASN1Parser(item.valueBytes!).nextObject() as ASN1Sequence;
+        for (var extension in extensions.elements!) {
+          var seq = extension as ASN1Sequence;
+          var oid = seq.elements!.first as ASN1ObjectIdentifier;
+          if (oid.objectIdentifierAsString == '2.5.29.14') {
+            //extnValue 是 OCTET STRING, 里面再包一层 OCTET STRING(keyIdentifier)
+            var keyId = ASN1Parser((seq.elements!.last as ASN1OctetString).octets!).nextObject() as ASN1OctetString;
+            return keyId.octets;
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// 证书签名算法(由签名私钥的类型决定)
+  ///
+  /// 不能沿用 CA 证书自身的算法: CA 证书可能由另一种密钥签发(例如 EC CA 被 RSA 根交叉签名,
+  /// 或 RSA CA 被 EC 根签发), 沿用会让声明的算法与实际签名不符
+  static String signatureAlgorithmFor(AsymmetricKey privateKey) {
+    if (privateKey is ECPrivateKey) {
+      switch (privateKey.parameters?.domainName) {
+        case 'secp256r1':
+        case 'prime256v1':
+          return '1.2.840.10045.4.3.2'; // ecdsa-with-SHA256
+        case 'secp521r1':
+          return '1.2.840.10045.4.3.4'; // ecdsa-with-SHA512
+        default:
+          return '1.2.840.10045.4.3.3'; // ecdsa-with-SHA384
+      }
+    }
+    return '1.2.840.113549.1.1.11'; // sha256WithRSAEncryption
+  }
+
   /// Create  the public key ASN1Sequence for the csr.
-  ///
   static ASN1Sequence _makePublicKeyBlock(RSAPublicKey publicKey) {
     var blockEncryptionType = ASN1Sequence();
     blockEncryptionType.add(ASN1ObjectIdentifier.fromName('rsaEncryption'));
     blockEncryptionType.add(ASN1Null());
 
-    var publicKeySequence = ASN1Sequence();
-    publicKeySequence.add(ASN1Integer(publicKey.modulus));
-    publicKeySequence.add(ASN1Integer(publicKey.exponent));
-
-    var blockPublicKey = ASN1BitString(stringValues: publicKeySequence.encode());
+    var blockPublicKey = ASN1BitString(stringValues: _subjectPublicKeyBytes(publicKey));
 
     var outer = ASN1Sequence();
     outer.add(blockEncryptionType);
@@ -888,19 +1058,28 @@ class X509Utils {
   static String _getDigestFromOi(String oi) {
     switch (oi) {
       case 'ecdsaWithSHA1':
+      case '1.2.840.10045.4.1':
       case 'sha1WithRSAEncryption':
+      case '1.2.840.113549.1.1.5':
         return 'SHA-1';
       case 'ecdsaWithSHA224':
+      case '1.2.840.10045.4.3.1':
       case 'sha224WithRSAEncryption':
         return 'SHA-224';
       case 'ecdsaWithSHA256':
+      case '1.2.840.10045.4.3.2':
       case 'sha256WithRSAEncryption':
+      case '1.2.840.113549.1.1.11':
         return 'SHA-256';
       case 'ecdsaWithSHA384':
+      case '1.2.840.10045.4.3.3':
       case 'sha384WithRSAEncryption':
+      case '1.2.840.113549.1.1.12':
         return 'SHA-384';
       case 'ecdsaWithSHA512':
+      case '1.2.840.10045.4.3.4':
       case 'sha512WithRSAEncryption':
+      case '1.2.840.113549.1.1.13':
         return 'SHA-512';
       default:
         return 'SHA-256';
