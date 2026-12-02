@@ -93,6 +93,11 @@ String _rsaCertificate(String templatePem, String commonName) {
 
 String _subjectOf(String pem) => X509Utils.x509CertificateFromPem(pem).subject.values.join(',');
 
+List<String> _certificateSubjects(String pem) => RegExp(r'-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----')
+    .allMatches(pem)
+    .map((match) => _subjectOf(match.group(0)!))
+    .toList();
+
 /// 以 [template] 为模板签发一张 CA 证书
 String _issue(X509CertificateData template, RSAPublicKey publicKey, RSAPrivateKey signerKey, String subject,
     String issuer) {
@@ -225,6 +230,8 @@ void main() {
     // leaf must carry the extensions strict clients require
     var oids = _extensionOids(tbs);
     expect(oids, containsAll(['2.5.29.19', '2.5.29.15', '2.5.29.17', '2.5.29.37', '2.5.29.14', '2.5.29.35']));
+    // digitalSignature | keyEncipherment = 0xA0，末尾有 5 个未使用位
+    expect(_extensionValue(pem, '2.5.29.15'), [0x03, 0x02, 0x05, 0xA0]);
     // AKI must be the issuing certificate's SKI
     expect(_authorityKeyIdentifierOf(pem), _subjectKeyIdentifierOf(ecCaCertPem));
   });
@@ -435,6 +442,14 @@ void main() {
     var selection = CertificateManager.selectCaFromPems([caKeyPem, rootPem, caPem, intermediatePem]);
     expect(_subjectOf(selection.ca), 'Leaf CA');
     expect(selection.chain.map(_subjectOf).toList(), ['Intermediate CA', 'Root CA']);
+
+    var leafPem = CertificateManager.generate(X509Utils.x509CertificateFromPem(selection.ca),
+        rootKeys.publicKey as RSAPublicKey, caPri, 'example.com');
+    var handshakePem =
+        CertificateManager.certificateChainForHandshake(leafPem, selection.ca, selection.chain.join('\n'));
+    var subjects = _certificateSubjects(handshakePem);
+    expect(subjects.first, contains('example.com'));
+    expect(subjects.sublist(1), ['Leaf CA', 'Intermediate CA', 'Root CA']);
   });
 
   test('cross-signed CA variants are followed to a complete path', () {

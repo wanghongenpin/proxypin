@@ -130,10 +130,8 @@ class CertificateManager {
 
   /// 生成域名叶子证书的 [SecurityContext] 并写入缓存
   static SecurityContext _createSecurityContext(String host, {X509CertificateData? remoteCert}) {
-    String cer = generate(_caCert!, _serverKeyPair.publicKey as RSAPublicKey, _caPriKey, host, remoteCert: remoteCert);
-    if (_caChainPem.isNotEmpty) {
-      cer = '$cer\n$_caChainPem';
-    }
+    var leafPem = generate(_caCert!, _serverKeyPair.publicKey as RSAPublicKey, _caPriKey, host, remoteCert: remoteCert);
+    var cer = certificateChainForHandshake(leafPem, _caCert!.plain!, _caChainPem);
     var rsaPrivateKey = _serverKeyPair.privateKey as RSAPrivateKey;
 
     var securityContext = SecurityContext(withTrustedRoots: true)
@@ -143,6 +141,11 @@ class CertificateManager {
 
     _certificateMap[host] = securityContext;
     return securityContext;
+  }
+
+  /// TLS 握手证书链：叶子之后必须紧跟实际签发它的 CA，再跟上各级签发证书。
+  static String certificateChainForHandshake(String leafPem, String caPem, [String? chainPem]) {
+    return [leafPem, caPem, if (chainPem?.isNotEmpty ?? false) chainPem!].join('\n');
   }
 
   /// 生成域名证书 PEM（仅证书，不含私钥）

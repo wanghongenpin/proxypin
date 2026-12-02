@@ -55,13 +55,17 @@ class ExtensionKeyUsage {
       bytes = [firstValueByte, secondValueByte];
     }
 
+    // DER BIT STRING 的首个内容字节记录末尾未使用的位数，取最后一个字节的尾随零位数。
+    final lastByte = bytes.last;
+    final unusedBits = lastByte == 0 ? 0 : (lastByte & -lastByte).bitLength - 1;
+
     return Uint8List.fromList(<int>[
       // BitString identifier
       3,
       // Length
       bytes.length + 1,
-      // Unused bytes at the end
-      1,
+      // Unused bits at the end
+      unusedBits,
       ...bytes
     ]);
   }
