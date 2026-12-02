@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import 'package:flutter/material.dart';
+import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/ui/component/search_condition.dart';
 
 import '../../component/model/search_model.dart';
@@ -64,7 +65,7 @@ class MobileSearchState extends State<MobileSearch> {
             keyboardType: TextInputType.url,
             onTapOutside: (event) => FocusManager.instance.primaryFocus?.unfocus(),
             onChanged: (val) {
-              searchModel.keyword = val;
+              setState(() => searchModel.keyword = val);
               if (!_changing) {
                 _changing = true;
                 Future.delayed(const Duration(milliseconds: 500), () {
@@ -81,7 +82,30 @@ class MobileSearchState extends State<MobileSearch> {
                 prefixIcon: InkWell(
                     onTap: showSearch,
                     child: Icon(Icons.search, color: _searched ? Colors.green : Theme.of(context).colorScheme.primary)),
-                hintText: 'Search')));
+                hintText: 'Search',
+                suffixIcon: _keywordController.text.isEmpty
+                    ? null
+                    : Tooltip(
+                        message: AppLocalizations.of(context)!.clear,
+                        child: InkWell(
+                            onTap: _clearKeyword,
+                            borderRadius: BorderRadius.circular(16),
+                            child: SizedBox(
+                                width: 32,
+                                height: 40,
+                                child: Icon(Icons.clear,
+                                    size: 14,
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.7))))),
+                suffixIconConstraints: const BoxConstraints.tightFor(width: 32, height: 40))));
+  }
+
+  void _clearKeyword() {
+    setState(() {
+      _keywordController.clear();
+      searchModel.keyword = '';
+      _searched = searchModel.isNotEmpty;
+    });
+    widget.onSearch?.call(searchModel);
   }
 
   void showSearch() {

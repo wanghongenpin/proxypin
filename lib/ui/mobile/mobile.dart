@@ -606,6 +606,7 @@ class _MobileAppBar extends StatelessWidget implements PreferredSizeWidget {
 
     return AppBar(
         leading: bottomNavigation ? const SizedBox() : null,
+        leadingWidth: bottomNavigation ? 40 : null,
         systemOverlayStyle: Platform.isAndroid
             ? SystemUiOverlayStyle(
                 systemNavigationBarColor: ColorScheme.of(context).surface,
@@ -618,9 +619,8 @@ class _MobileAppBar extends StatelessWidget implements PreferredSizeWidget {
               tooltip: localizations.clear,
               icon: const Icon(Icons.delete_outline),
               onPressed: () => _onClear(context, localizations)),
-          const SizedBox(width: 2),
           MoreMenu(proxyServer: proxyServer, remoteDevice: remoteDevice),
-          const SizedBox(width: 10),
+          const SizedBox(width: 4),
         ]);
   }
 }
