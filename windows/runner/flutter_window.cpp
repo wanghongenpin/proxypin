@@ -5,6 +5,7 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "desktop_multi_window/desktop_multi_window_plugin.h"
 #include "proxy_cleanup.h"
+#include "single_instance.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -59,6 +60,14 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // Another process launch asked us to foreground this window. Handle before
+  // plugin forwarding: no plugin knows the registered message id, and the
+  // WM_SHOWWINDOW generated below still reaches plugins afterwards.
+  if (message == single_instance::BringToFrontMessage()) {
+    single_instance::BringWindowToForeground(hwnd);
+    return 0;
+  }
+
   // Keep shutdown handling minimal in the runner: just allow session end and
   // clear the current user's system proxy as a native fallback.
   switch (message) {
