@@ -14,13 +14,16 @@
  * limitations under the License.
  */
 
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:proxypin/network/channel/host_port.dart';
 import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/utils/ip.dart';
 import 'package:proxypin/utils/lang.dart';
 import 'package:proxy_manager/proxy_manager.dart';
+import 'package:proxy_manager/proxy_manager_platform_interface.dart';
 
 /// @author wanghongen
 /// 2023/7/26
@@ -69,30 +72,38 @@ class SystemProxy {
 
   ///设置系统代理
   static Future<void> setSystemProxy(int port, bool sslSetting, String proxyPassDomains) async {
-    await instance._setSystemProxy(port, sslSetting, proxyPassDomains);
+    await instance.apply(port, sslSetting, proxyPassDomains);
   }
 
   ///设置Https代理启用状态
-  static void setSslProxyEnable(bool proxyEnable, port) {
-    instance._setSslProxyEnable(proxyEnable, port);
+  Future<void> setHttps(bool enabled, int port) async {
+    await _setSslProxyEnable(enabled, port);
   }
+
+  Future<void> apply(int port, bool ssl, String passDomains) => _setSystemProxy(port, ssl, passDomains);
+
+  Future<void> disable(bool ssl) => _setProxyEnable(false, ssl);
 
   /// 设置系统代理
   /// @param sslSetting 是否设置https代理只在mac中有效
-  static Future<void> setSystemProxyEnable(int port, bool enable, bool sslSetting,
-      {required String passDomains}) async {
+  static Future<void> setSystemProxyEnable(
+    int port,
+    bool enable,
+    bool sslSetting, {
+    required String passDomains,
+  }) async {
     //启用系统代理
     if (enable) {
       await setSystemProxy(port, sslSetting, passDomains);
       return;
     }
 
-    await instance._setProxyEnable(enable, sslSetting);
+    await instance.disable(sslSetting);
   }
 
   ///设置代理忽略地址
   static Future<void> setProxyPassDomains(String proxyPassDomains) async {
-    instance._setProxyPassDomains(proxyPassDomains);
+    await instance._setProxyPassDomains(proxyPassDomains);
   }
 
   //子类抽象方法
@@ -106,7 +117,7 @@ class SystemProxy {
   Future<void> _setSystemProxy(int port, bool sslSetting, String proxyPassDomains) async {
     ProxyManager manager = ProxyManager();
     await manager.setAsSystemProxy(sslSetting ? ProxyTypes.https : ProxyTypes.http, "127.0.0.1", port);
-    setProxyPassDomains(proxyPassDomains);
+    await _setProxyPassDomains(proxyPassDomains);
   }
 
   ///设置代理是否启用
@@ -124,8 +135,13 @@ class SystemProxy {
   Future<void> _setProxyPassDomains(String proxyPassDomains) async {}
 }
 
-class MacSystemProxy implements SystemProxy {
-  static String? _hardwarePort;
+class MacSystemProxy extends SystemProxy {
+  MacSystemProxy({String? networkService, Future<ProcessResult> Function(String, List<String>)? run})
+    : _hardwarePort = networkService,
+      _runProcess = run ?? Process.run;
+
+  String? _hardwarePort;
+  final Future<ProcessResult> Function(String, List<String>) _runProcess;
 
   // Helper to safely quote a string for sh (single-quote and escape any internal single quotes)
   static String _shellQuote(String s) {
@@ -148,7 +164,7 @@ class MacSystemProxy implements SystemProxy {
 
     var result = await Process.run('bash', [
       '-c',
-      'networksetup ${proxyTypes == ProxyTypes.http ? '-getwebproxy' : '-getsecurewebproxy'} $quotedName'
+      'networksetup ${proxyTypes == ProxyTypes.http ? '-getwebproxy' : '-getsecurewebproxy'} $quotedName',
     ]).then((results) => results.stdout.toString().split('\n'));
 
     // defensive parsing: find lines safely
@@ -181,7 +197,7 @@ class MacSystemProxy implements SystemProxy {
 
   ///mac设置代理地址
   @override
-  Future<bool> _setSystemProxy(int port, bool sslSetting, String proxyPassDomains) async {
+  Future<bool> _setSystemProxy(int port, bool sslSetting, String proxyPassDomains, {String host = '127.0.0.1'}) async {
     _hardwarePort = _hardwarePort ?? await hardwarePort();
     if (_hardwarePort == null || _hardwarePort!.isEmpty) {
       logger.e('hardwarePort is empty, cannot set system proxy');
@@ -195,13 +211,13 @@ class MacSystemProxy implements SystemProxy {
     }
 
     List<String> commands = [
-      'networksetup -setwebproxy $quotedName 127.0.0.1 $port',
-      sslSetting == true ? 'networksetup -setsecurewebproxy $quotedName 127.0.0.1 $port' : '',
+      'networksetup -setwebproxy $quotedName $host $port',
+      sslSetting == true ? 'networksetup -setsecurewebproxy $quotedName $host $port' : '',
       'networksetup -setproxybypassdomains $quotedName $bypass',
       'networksetup -setsocksfirewallproxystate $quotedName off',
     ];
     print("Running commands:\n${commands.where((c) => c.isNotEmpty).join('\n')}");
-    var results = await Process.run('bash', ['-c', _concatCommands(commands)]);
+    var results = await _runProcess('bash', ['-c', _concatCommands(commands)]);
     logger.d('set proxyServer, name: $_hardwarePort, exitCode: ${results.exitCode}, stdout: ${results.stdout}');
     bool success = results.exitCode == 0;
     if (!success) {
@@ -224,10 +240,10 @@ class MacSystemProxy implements SystemProxy {
     List<String> commands = [
       proxyEnable
           ? 'networksetup -setsecurewebproxy $quotedName 127.0.0.1 $port'
-          : 'networksetup -setsecurewebproxystate $quotedName off'
+          : 'networksetup -setsecurewebproxystate $quotedName off',
     ];
 
-    var results = await Process.run('bash', ['-c', _concatCommands(commands)]);
+    var results = await _runProcess('bash', ['-c', _concatCommands(commands)]);
     bool success = results.exitCode == 0;
     if (!success) {
       logger.e('setSystemProxy failed, stderr: ${results.stderr}');
@@ -236,13 +252,34 @@ class MacSystemProxy implements SystemProxy {
     return success;
   }
 
+  @override
+  Future<void> apply(int port, bool ssl, String passDomains) async {
+    if (!await _setSystemProxy(port, ssl, passDomains)) {
+      throw StateError('Could not set the macOS system proxy');
+    }
+  }
+
+  /// 交接到配置的外部代理，host 由调用方提供（可能是远程上游，不能写死回环地址）。
+  Future<void> handoff(String host, int port, bool ssl, String passDomains) async {
+    if (!await _setSystemProxy(port, ssl, passDomains, host: host)) {
+      throw StateError('Could not hand off the macOS system proxy');
+    }
+  }
+
+  @override
+  Future<void> setHttps(bool enabled, int port) async {
+    if (!await _setSslProxyEnable(enabled, port)) {
+      throw StateError('Could not set the macOS HTTPS system proxy');
+    }
+  }
+
   ///mac获取当前网络名称
   static Future<String> hardwarePort() async {
     var name = await networkName();
     // Use a safer pipeline that avoids embedding awk's $2 (which complicates Dart string quoting).
     // This command finds the Device line, takes the following Hardware Port line, and extracts the part after ':'
     var cmd =
-        'networksetup -listnetworkserviceorder | grep "Device: ${name}" -A 1 | grep "Hardware Port" | cut -d: -f2 | sed -n \'1p\'';
+        'networksetup -listnetworkserviceorder | grep "Device: $name" -A 1 | grep "Hardware Port" | cut -d: -f2 | sed -n \'1p\'';
     var results = await Process.run('bash', ['-c', cmd]);
     var out = results.stdout.toString().trim();
     if (out.isEmpty) return '';
@@ -257,7 +294,7 @@ class MacSystemProxy implements SystemProxy {
     _hardwarePort ??= await hardwarePort();
     if (_hardwarePort == null || _hardwarePort!.isEmpty) {
       logger.e('hardwarePort is empty, cannot set proxy bypass domains');
-      return;
+      throw StateError('Could not find the macOS network service');
     }
     final quotedName = _shellQuote(_hardwarePort!);
     var pass = proxyPassDomains.replaceAll(";", " ");
@@ -281,22 +318,22 @@ class MacSystemProxy implements SystemProxy {
     final quotedName = _shellQuote(_hardwarePort!);
     List<String> commands = [
       'networksetup -setwebproxystate $quotedName $proxyMode',
-      sslSetting ? 'networksetup -setsecurewebproxystate $quotedName $proxyMode' : ''
+      sslSetting ? 'networksetup -setsecurewebproxystate $quotedName $proxyMode' : '',
     ];
 
-    var results = await Process.run('bash', ['-c', _concatCommands(commands)]);
+    var results = await _runProcess('bash', ['-c', _concatCommands(commands)]);
 
-    if (results.exitCode != 0) {
-      logger.e('setProxyEnable failed, stderr: ${results.stderr}');
-      await setProxyWithAuth(commands);
+    if (results.exitCode != 0 && !await setProxyWithAuth(commands)) {
+      throw StateError('Could not disable the macOS system proxy: ${results.stderr}');
     }
   }
 
   Future<bool> setProxyWithAuth(List<String> commands) async {
     // 使用 quoted form of 确保 shell 指令被 AppleScript 正确转义
-    String script = 'do shell script "${commands.join('; ')}" with administrator privileges';
+    final command = _concatCommands(commands).replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+    final script = 'do shell script "$command" with administrator privileges';
     try {
-      final result = await Process.run('osascript', ['-e', script]);
+      final result = await _runProcess('osascript', ['-e', script]);
       bool success = result.exitCode == 0;
       if (!success) {
         logger.e("操作失败或用户取消: ${result.stderr}");
@@ -314,6 +351,33 @@ class MacSystemProxy implements SystemProxy {
 }
 
 class WindowsSystemProxy extends SystemProxy {
+  WindowsSystemProxy({Future<ProcessResult> Function(String, List<String>)? run}) : _runProcess = run ?? Process.run;
+
+  final Future<ProcessResult> Function(String, List<String>) _runProcess;
+  static const _handoffChannel = MethodChannel('com.proxypin/windows_proxy');
+
+  @override
+  Future<void> _setSystemProxy(int port, bool sslSetting, String proxyPassDomains) async {
+    await _setProxyPassDomains(proxyPassDomains);
+    // The ProxyManager wrapper returns before its platform call completes.
+    await ProxyManagerPlatform.instance.setSystemProxy(
+      sslSetting ? ProxyTypes.https : ProxyTypes.http,
+      '127.0.0.1',
+      port,
+    );
+  }
+
+  Future<void> handoff(String host, int port, String proxyPassDomains) async {
+    await _setProxyPassDomains(proxyPassDomains);
+    // The plugin reports success even when a WinINet connection write fails.
+    await _handoffChannel.invokeMethod<void>('handoff', <String, Object?>{'host': host, 'port': port});
+  }
+
+  /// 退出兜底：直接由原生侧关闭系统代理，Dart 层恢复失败时使用。
+  Future<void> clearSystemProxy() async {
+    await _handoffChannel.invokeMethod<void>('clearProxy');
+  }
+
   ///设置windows代理是否启用
   @override
   Future<void> _setProxyEnable(bool proxyEnable, bool sslSetting) async {
@@ -330,27 +394,29 @@ class WindowsSystemProxy extends SystemProxy {
       return null;
     }
 
-    return _internetSettings('query', ['ProxyServer']).then((results) {
-      var proxyServerLine = results.split('\r\n').where((item) => item.contains('ProxyServer')).firstOrNull;
-      var proxyServerLineSplits = proxyServerLine?.split(RegExp(r"\s+"));
+    return _internetSettings('query', ['ProxyServer'])
+        .then((results) {
+          var proxyServerLine = results.split('\r\n').where((item) => item.contains('ProxyServer')).firstOrNull;
+          var proxyServerLineSplits = proxyServerLine?.split(RegExp(r"\s+"));
 
-      if (proxyServerLineSplits == null || proxyServerLineSplits.length < 2) {
-        return null;
-      }
+          if (proxyServerLineSplits == null || proxyServerLineSplits.length < 2) {
+            return null;
+          }
 
-      var proxyLine = proxyServerLineSplits[proxyServerLineSplits.length - 1];
-      if (proxyLine.startsWith("http://") || proxyLine.startsWith("https:///")) {
-        proxyLine = proxyLine.replaceFirst("http://", "").replaceFirst("https:///", "");
-      }
+          var proxyLine = proxyServerLineSplits[proxyServerLineSplits.length - 1];
+          if (proxyLine.startsWith("http://") || proxyLine.startsWith("https:///")) {
+            proxyLine = proxyLine.replaceFirst("http://", "").replaceFirst("https:///", "");
+          }
 
-      var proxyServer = proxyLine.split(":")[0];
-      var proxyPort = proxyLine.split(":")[1];
-      logger.d("$proxyServer:$proxyPort");
-      return ProxyInfo.of(proxyServer, int.parse(proxyPort));
-    }).catchError((e) {
-      logger.e('getSystemProxy error', error: e, stackTrace: StackTrace.current);
-      return null;
-    });
+          var proxyServer = proxyLine.split(":")[0];
+          var proxyPort = proxyLine.split(":")[1];
+          logger.d("$proxyServer:$proxyPort");
+          return ProxyInfo.of(proxyServer, int.parse(proxyPort));
+        })
+        .catchError((e) {
+          logger.e('getSystemProxy error', error: e, stackTrace: StackTrace.current);
+          return null;
+        });
   }
 
   ///设置代理忽略地址
@@ -360,54 +426,296 @@ class WindowsSystemProxy extends SystemProxy {
     logger.i('set proxyPassDomains, stdout: $results');
   }
 
-  static Future<String> _internetSettings(String cmd, List<String> args) async {
-    return Process.run('reg', [
+  Future<String> _internetSettings(String cmd, List<String> args) async {
+    final result = await _runProcess('reg', [
       cmd,
       'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings',
       '/v',
       ...args,
-    ]).then((results) => results.stdout.toString());
+    ]);
+    if (cmd == 'add' && result.exitCode != 0) {
+      throw StateError('Could not set Windows ${args.first} (${result.exitCode}): ${result.stderr}');
+    }
+    return result.stdout.toString();
   }
 }
 
 class LinuxSystemProxy extends SystemProxy {
+  LinuxSystemProxy({Map<String, String>? environment, Future<ProcessResult> Function(String, List<String>)? run})
+    : _environment = environment ?? Platform.environment,
+      _runProcess = run ?? Process.run;
+
+  final Map<String, String> _environment;
+  final Future<ProcessResult> Function(String, List<String>) _runProcess;
+
+  static const String _schema = 'org.gnome.system.proxy';
+  bool get _isKde => (_environment['XDG_CURRENT_DESKTOP'] ?? '').toUpperCase().split(':').contains('KDE');
+  String get _kdePath => '${_environment['XDG_CONFIG_HOME'] ?? '${_environment['HOME']}/.config'}/kioslaverc';
+
+  Future<String> _run(String tool, List<String> args) async {
+    final result = await _runProcess(tool, args);
+    if (result.exitCode != 0) {
+      throw StateError('$tool ${args.first} failed (${result.exitCode}): ${result.stderr}');
+    }
+    if (result.stderr.toString().trim().isNotEmpty) {
+      logger.w('$tool ${args.first}: ${result.stderr}');
+    }
+    return result.stdout.toString();
+  }
+
+  Future<String> _kdeCommand(String command, String key, List<String> args) async {
+    for (final version in const ['6', '5']) {
+      try {
+        return await _run('$command$version', ['--file', _kdePath, '--group', 'Proxy Settings', '--key', key, ...args]);
+      } on ProcessException catch (error) {
+        if (error.errorCode != 2) {
+          rethrow;
+        }
+      }
+    }
+    throw StateError('$command for Plasma 5 or 6 is unavailable');
+  }
+
+  Future<String?> _kdeRead(String key) async {
+    const absent = '__proxypin_unset_proxy_key__';
+    final raw = await _kdeCommand('kreadconfig', key, ['--default', absent]);
+    final value = raw.endsWith('\n') ? raw.substring(0, raw.length - 1) : raw;
+    return value == absent ? null : value;
+  }
+
+  Future<void> _kdeWrite(String key, String? value) async {
+    await _kdeCommand('kwriteconfig', key, ['--notify', if (value == null) '--delete' else '--', ?value]);
+    if (await _kdeRead(key) != value) {
+      throw StateError('KIO did not save $key');
+    }
+  }
+
+  static const _mode = '$_schema|mode';
+  static const _gnomeKeys = [
+    '$_schema.http|host',
+    '$_schema.http|port',
+    '$_schema.http|enabled',
+    '$_schema.https|host',
+    '$_schema.https|port',
+    _mode,
+  ];
+  static const _kdeKeys = ['httpProxy', 'httpsProxy', 'socksProxy', 'NoProxyFor', 'ProxyType'];
+  static const _legacyGnomeKeys = [
+    '$_schema|autoconfig-url',
+    '$_schema|ignore-hosts',
+    '$_schema.socks|host',
+    '$_schema.socks|port',
+  ];
+
+  File get _backupFile {
+    final home = _environment['HOME'];
+    if (home == null || home.isEmpty) {
+      throw StateError('Cannot locate the system proxy backup without HOME');
+    }
+    return File('$home/.proxypin/system_proxy_backup.json');
+  }
+
+  String? get backupPath => (_environment['HOME']?.isNotEmpty ?? false) ? _backupFile.path : null;
+
+  Future<String> _gnomeRead(String key) async {
+    return (await _run('gsettings', ['get', ...key.split('|')])).trim();
+  }
+
+  Future<void> _gnomeWrite(String key, String value) async {
+    await _run('gsettings', ['set', ...key.split('|'), value]);
+    if (await _gnomeRead(key) != value) {
+      throw StateError('GSettings did not save $key');
+    }
+  }
+
+  static Future<Map<String, dynamic>?> _readBackup(File file) async {
+    try {
+      return jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    } on PathNotFoundException {
+      return null;
+    }
+  }
+
+  Future<Map<String, String?>> _snapshotKio() async {
+    if (_isKde) {
+      try {
+        await File(_kdePath).readAsBytes();
+      } on PathNotFoundException {
+        // A new KDE profile may not have a KIO configuration yet.
+      }
+    }
+    return {for (final key in _kdeKeys) key: await _kdeRead(key)};
+  }
+
+  Future<Map<String, String>> _snapshotGSettings() async => {for (final key in _gnomeKeys) key: await _gnomeRead(key)};
+
+  Future<void> _saveBackup(File file, Map<String, dynamic> snapshot) async {
+    await file.parent.create(recursive: true);
+    final staging = await file.parent.createTemp('system-proxy-');
+    try {
+      final temporary = await File('${staging.path}/backup.json').writeAsString(jsonEncode(snapshot), flush: true);
+      await temporary.rename(file.path);
+    } finally {
+      await staging.delete(recursive: true);
+    }
+  }
+
+  void _validateBackup(Map<String, dynamic> data) {
+    if (data.isEmpty ||
+        data.values.any((value) => value is! Map<String, dynamic>) ||
+        data.keys.any((key) => key != 'gsettings' && key != 'kioslaverc')) {
+      throw const FormatException('Invalid system proxy backup');
+    }
+    final settings = data['gsettings'] as Map<String, dynamic>?;
+    final kde = data['kioslaverc'] as Map<String, dynamic>?;
+    if (settings != null &&
+        (settings.isNotEmpty || kde == null || kde.isEmpty) &&
+        (_gnomeKeys.any((key) => settings[key] is! String) ||
+            _legacyGnomeKeys.any((key) => settings.containsKey(key) && settings[key] is! String))) {
+      throw const FormatException('Incomplete GSettings proxy backup');
+    }
+    if (kde != null &&
+        (kde.values.any((value) => value != null && value is! String) ||
+            ((kde.isNotEmpty || settings == null || settings.isEmpty) &&
+                _kdeKeys.any((key) => !kde.containsKey(key))))) {
+      throw const FormatException('Invalid KIO proxy backup');
+    }
+  }
+
+  Future<void> _restoreBackup(File file, Map<String, dynamic> data, {bool keepBackup = false}) async {
+    _validateBackup(data);
+    final settings = data['gsettings'] as Map<String, dynamic>?;
+    final kde = data['kioslaverc'] as Map<String, dynamic>?;
+    Object? gnomeError;
+    StackTrace? gnomeStack;
+    try {
+      if (settings != null && settings.isNotEmpty) {
+        for (final key in [..._legacyGnomeKeys.where(settings.containsKey), ..._gnomeKeys]) {
+          final value = settings[key] as String;
+          if (await _gnomeRead(key) != value) {
+            await _gnomeWrite(key, value);
+          }
+        }
+      }
+    } catch (error, stack) {
+      gnomeError = error;
+      gnomeStack = stack;
+    }
+    if (kde != null && kde.isNotEmpty) {
+      for (final key in _kdeKeys) {
+        final value = kde[key] as String?;
+        if (await _kdeRead(key) != value) {
+          await _kdeWrite(key, value);
+        }
+      }
+    }
+    if (gnomeError != null) Error.throwWithStackTrace(gnomeError, gnomeStack!);
+    if (!keepBackup) await file.delete();
+    logger.i('system proxy settings restored');
+  }
+
   @override
-  Future<void> _setSystemProxy(int port, bool sslSetting, String proxyPassDomains) async {
-    ProxyManager manager = ProxyManager();
+  Future<void> _setSystemProxy(int port, bool sslSetting, String proxyPassDomains) => enable(port, sslSetting);
 
-    await manager.setAsSystemProxy(ProxyTypes.http, "127.0.0.1", port);
-    if (sslSetting) await manager.setAsSystemProxy(ProxyTypes.https, "127.0.0.1", port);
+  Future<void> enable(int port, bool sslSetting) async {
+    final file = _backupFile;
+    final previous = await _readBackup(file);
+    if (previous != null) {
+      await _restoreBackup(file, previous);
+    }
+    await _saveBackup(file, {'gsettings': await _snapshotGSettings(), if (_isKde) 'kioslaverc': await _snapshotKio()});
 
-    SystemProxy.setProxyPassDomains(proxyPassDomains);
+    await _applyWithBackup(file, '127.0.0.1', port, sslSetting, handoff: false);
+  }
+
+  /// Transfer ownership to the configured external proxy.
+  Future<void> handoff(String host, int port, bool sslSetting) async {
+    final file = _backupFile;
+    final snapshot = await _readBackup(file);
+    if (snapshot == null) throw StateError('Missing system proxy backup at ${file.path}');
+    _validateBackup(snapshot);
+    final needsGSettings = (snapshot['gsettings'] as Map<String, dynamic>?)?.isNotEmpty != true;
+    final needsKio = _isKde && (snapshot['kioslaverc'] as Map<String, dynamic>?)?.isNotEmpty != true;
+    if (needsGSettings || needsKio) {
+      await _saveBackup(file, {
+        ...snapshot,
+        if (needsGSettings) 'gsettings': await _snapshotGSettings(),
+        if (needsKio) 'kioslaverc': await _snapshotKio(),
+      });
+    }
+    await _applyWithBackup(file, host, port, sslSetting, handoff: true);
+  }
+
+  Future<void> _applyWithBackup(File file, String host, int port, bool sslSetting, {required bool handoff}) async {
+    try {
+      final endpoint = HostAndPort.host(host, port);
+      final address = endpoint.host;
+      if (_isKde) {
+        final urlHost = endpoint.isIPv6 && !address.startsWith('[') ? '[$address]' : address;
+        final url = 'http://$urlHost:$port';
+        await _kdeWrite('httpProxy', url);
+        await _kdeWrite('httpsProxy', sslSetting ? url : null);
+      }
+      final gnomeHost = address.startsWith('[') && address.endsWith(']')
+          ? address.substring(1, address.length - 1)
+          : address;
+      final value = "'${gnomeHost.replaceAll(r'\', r'\\').replaceAll("'", r"\'")}'";
+      await _gnomeWrite('$_schema.http|host', value);
+      await _gnomeWrite('$_schema.http|port', '$port');
+      await _gnomeWrite('$_schema.http|enabled', 'true');
+      await _gnomeWrite('$_schema.https|host', sslSetting ? value : "''");
+      await _gnomeWrite('$_schema.https|port', sslSetting ? '$port' : '0');
+      if (_isKde) await _kdeWrite('ProxyType', '1');
+      await _gnomeWrite(_mode, "'manual'");
+      if (handoff) await file.delete();
+    } catch (error) {
+      try {
+        final snapshot = await _readBackup(file);
+        if (snapshot != null) await _restoreBackup(file, snapshot, keepBackup: handoff);
+      } catch (rollbackError) {
+        logger.e('system proxy rollback failed; backup at ${file.path}', error: rollbackError);
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> _setProxyEnable(bool proxyEnable, bool sslSetting) => restore();
+
+  Future<void> restore({bool requireBackup = false}) async {
+    final file = _backupFile;
+    final snapshot = await _readBackup(file);
+    if (snapshot != null) {
+      await _restoreBackup(file, snapshot);
+    } else if (requireBackup) {
+      throw StateError('Missing system proxy backup at ${file.path}');
+    }
   }
 
   ///linux 获取代理
   @override
   Future<ProxyInfo?> _getSystemProxy(ProxyTypes types) async {
-    var mode = await Process.run("gsettings", ["get", "org.gnome.system.proxy", "mode"])
-        .then((value) => value.stdout.toString().trim());
-    if (mode.contains("manual")) {
-      var hostFuture = Process.run("gsettings", ["get", "org.gnome.system.proxy.${types.name}", "host"])
-          .then((value) => value.stdout.toString().trim());
-      var portFuture = Process.run("gsettings", ["get", "org.gnome.system.proxy.${types.name}", "port"])
-          .then((value) => value.stdout.toString().trim());
-
-      return Future.wait([hostFuture, portFuture]).then((value) {
-        var host = Strings.trimWrap(value[0], "'");
-        var port = Strings.trimWrap(value[1], "'");
-        if (host.isNotEmpty && port.isNotEmpty) {
-          return ProxyInfo.of(host, int.parse(port));
-        }
-        return null;
-      });
+    try {
+      if (_isKde) {
+        if (await _kdeRead('ProxyType') != '1') return null;
+        final value = await _kdeRead('${types.name}Proxy');
+        final uri = value == null ? null : Uri.tryParse(value.replaceFirst(' ', ':'));
+        return uri != null && uri.host.isNotEmpty && uri.hasPort ? ProxyInfo.of(uri.host, uri.port) : null;
+      }
+      if (await _gnomeRead(_mode) != "'manual'") return null;
+      final host = Strings.trimWrap(await _gnomeRead('$_schema.${types.name}|host'), "'");
+      final port = int.tryParse(await _gnomeRead('$_schema.${types.name}|port'));
+      return host.isNotEmpty && port != null && port > 0 ? ProxyInfo.of(host, port) : null;
+    } on StateError catch (error) {
+      logger.w('Could not read the Linux system proxy: $error');
+      return null;
     }
-    return null;
   }
 }
 
 void main() async {
   // single instance
   ProxyManager manager = ProxyManager();
-// set a http proxy
+  // set a http proxy
   await manager.setAsSystemProxy(ProxyTypes.http, "127.0.0.1", 1087);
 }
