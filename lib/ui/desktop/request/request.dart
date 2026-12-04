@@ -103,6 +103,10 @@ class RequestWidget extends StatefulWidget {
     _RequestWidgetState.removeAutoReadByIds(requestIds);
     _RequestWidgetState.removeManualHighlightByIds(requestIds);
   }
+
+  static void clearSelection() {
+    _RequestWidgetState.selectedRequestId.value = null;
+  }
 }
 
 class _RequestWidgetState extends State<RequestWidget> {
@@ -194,19 +198,11 @@ class _RequestWidgetState extends State<RequestWidget> {
         color: selected ? primarySoftBg(theme) : Colors.transparent,
         child: InkWell(
             onTap: onClick,
-            onLongPress: () {
-              if (!selectionMode) {
-                widget.multiSelectController.enterSelectionMode(widget.request.requestId);
-              }
-            },
             onSecondaryTapDown: (details) => contextualMenu(details),
             hoverColor: rowHoverColor(theme),
             child: Container(
                 padding: EdgeInsets.only(
-                    left: selectedInSelectionMode ? 6 : (widget.displayDomain ? 12 : 26),
-                    right: 10,
-                    top: 7,
-                    bottom: 7),
+                    left: selectedInSelectionMode ? 6 : (widget.displayDomain ? 12 : 26), right: 10, top: 7, bottom: 7),
                 child: Row(children: [
                   if (selectedInSelectionMode) ...[
                     Icon(Icons.check_box_outlined, size: 18, color: theme.colorScheme.primary),

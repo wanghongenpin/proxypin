@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:proxypin/network/util/cert/cert_data.dart';
+import 'package:proxypin/network/util/cert/x509.dart';
 import 'package:proxypin/network/util/logger.dart';
 
 class CertInstaller {
@@ -143,16 +144,28 @@ class CertInstaller {
     }
   }
 
-  static bool _isLinuxCertInstalled(File certFile) {
+  static Future<bool> _isLinuxCertInstalled(File certFile, String? fingerprint) async {
+    if (fingerprint == null) return false;
     final legacyName = _certFileName(certFile);
     final names = {_anchorFileName, legacyName};
     const dirs = [
       _p11kitAnchorDir,
+      _fedoraAnchorDir,
       '/etc/pki/trust/anchors', // openSUSE
       _debianAnchorDir,
       '/etc/ssl/certs',
     ];
-    return dirs.any((dir) => names.any((name) => File('$dir/$name').existsSync()));
+    for (final dir in dirs) {
+      for (final name in names) {
+        try {
+          final pem = await File('$dir/$name').readAsString();
+          if (X509Utils.x509CertificateFromPem(pem).sha256Thumbprint == fingerprint) return true;
+        } catch (_) {
+          // An absent, unreadable, or malformed anchor does not match this CA.
+        }
+      }
+    }
+    return false;
   }
 
   /// 检查证书是否已安装
@@ -180,7 +193,7 @@ class CertInstaller {
         }
         return false;
       } else if (Platform.isLinux) {
-        return _isLinuxCertInstalled(filePath);
+        return await _isLinuxCertInstalled(filePath, caCert.sha256Thumbprint);
       }
     } catch (_) {}
     return false;

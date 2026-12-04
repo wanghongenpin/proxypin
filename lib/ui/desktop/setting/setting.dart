@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 import 'package:flutter/material.dart';
-import 'package:flutter_toastr/flutter_toastr.dart';
-import 'package:proxypin/network/util/logger.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_toastr/flutter_toastr.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/network/bin/configuration.dart';
 import 'package:proxypin/network/bin/server.dart';
+import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/network/components/manager/hosts_manager.dart';
 import 'package:proxypin/network/components/manager/network_condition_manager.dart';
 import 'package:proxypin/network/components/manager/request_block_manager.dart';
@@ -337,8 +337,8 @@ class _ProxyMenuState extends State<_ProxyMenu> {
               onChanged: (val) async {
                 try {
                   await widget.proxyServer.setSystemProxyEnable(val);
-                  configuration.enableSystemProxy = val;
-                  if (mounted) setState(() => changed = true);
+                  if (mounted) setState(() {});
+                  await configuration.flushConfig();
                 } catch (error) {
                   logger.e('set system proxy failed', error: error);
                   if (mounted) FlutterToastr.show(localizations.fail, context, duration: 3);

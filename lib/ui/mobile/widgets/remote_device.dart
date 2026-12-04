@@ -310,7 +310,7 @@ class _RemoteDevicePageState extends State<RemoteDevicePage> {
   }
 
   ///输入地址链接
-  inputAddress(var host) {
+  void inputAddress(String host) {
     //输入账号密码连接
     host = host.substring(0, host.contains('.') ? host.lastIndexOf('.') + 1 : host.length);
     int? port = 9099;
