@@ -758,7 +758,6 @@ class _ScriptEditState extends State<ScriptEdit> {
                                   SizedBox(
                                       height: 360,
                                       child: CodeForge(
-                                        key: codeEditorThemeKey(null, editorTheme),
                                         controller: script,
                                         language: langJavascript,
                                         editorTheme: editorTheme,

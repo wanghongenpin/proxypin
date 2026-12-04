@@ -118,4 +118,5 @@ android.applicationVariants.all { variant ->
 }
 
 dependencies {
+    testImplementation "junit:junit:4.13.2"
 }

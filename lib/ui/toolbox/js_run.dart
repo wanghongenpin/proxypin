@@ -137,7 +137,6 @@ class _JavaScriptState extends State<JavaScript> {
               SizedBox(
                   height: MediaQuery.of(context).size.height * 0.43,
                   child: CodeForge(
-                    key: codeEditorThemeKey(null, editorTheme),
                     controller: code,
                     language: langJavascript,
                     editorTheme: editorTheme,

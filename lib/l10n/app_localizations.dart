@@ -103,7 +103,7 @@ abstract class AppLocalizations {
     Locale('th'),
     Locale('vi'),
     Locale('zh'),
-    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')
+    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
   ];
 
   /// No description provided for @breakpoint.
@@ -3027,9 +3027,9 @@ Future<AppLocalizations> lookupAppLocalizations(Locale locale) {
       {
         switch (locale.scriptCode) {
           case 'Hant':
-            return app_localizations_zh
-                .loadLibrary()
-                .then((dynamic _) => app_localizations_zh.AppLocalizationsZhHant());
+            return app_localizations_zh.loadLibrary().then(
+              (dynamic _) => app_localizations_zh.AppLocalizationsZhHant(),
+            );
         }
         break;
       }
@@ -3065,8 +3065,10 @@ Future<AppLocalizations> lookupAppLocalizations(Locale locale) {
       return app_localizations_zh.loadLibrary().then((dynamic _) => app_localizations_zh.AppLocalizationsZh());
   }
 
-  throw FlutterError('AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+  throw FlutterError(
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

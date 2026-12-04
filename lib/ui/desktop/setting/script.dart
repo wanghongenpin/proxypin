@@ -669,7 +669,6 @@ class _ScriptEditState extends State<ScriptEdit> {
                               child: Stack(
                                 children: [
                                   CodeForge(
-                                    key: codeEditorThemeKey(null, editorTheme),
                                     controller: script,
                                     language: langJavascript,
                                     editorTheme: editorTheme,

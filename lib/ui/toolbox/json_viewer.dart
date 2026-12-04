@@ -57,7 +57,7 @@ class _JsonViewerPageState extends State<JsonViewerPage> with SingleTickerProvid
   /// `_parsed` 对应的源文本快照；
   String? _parsedSource;
 
-  /// 编辑器自动换行；CodeForge 的 lineWrap 是 late final，
+  /// 编辑器自动换行。
   bool _wrap = true;
 
   AppLocalizations get localizations => AppLocalizations.of(context)!;
@@ -305,7 +305,6 @@ class _JsonViewerPageState extends State<JsonViewerPage> with SingleTickerProvid
       child: Container(
         decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor)),
         child: CodeForge(
-          key: codeEditorThemeKey(null, editorTheme),
           controller: _controller,
           lineWrap: _wrap,
           language: HighlightLanguages.getLanguage(ContentType.json),

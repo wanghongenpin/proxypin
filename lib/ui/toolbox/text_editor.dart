@@ -345,9 +345,7 @@ class _TextEditorPageState extends State<TextEditorPage> {
       child: Container(
         decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor)),
         child: CodeForge(
-          // CodeForge 的 language / lineWrap 是 late final，切换得新 key 重建；
-          // controller / findController 在 State 持有，重建不丢文本、搜索状态、撤销栈。
-          key: codeEditorThemeKey((_lang, _wrap), editorTheme),
+          key: ValueKey((_lang, _wrap)),
           controller: _controller,
           findController: _findController,
           lineWrap: _wrap,

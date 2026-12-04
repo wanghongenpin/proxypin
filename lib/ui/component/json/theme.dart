@@ -46,7 +46,7 @@ class ColorTheme {
 
   static ColorTheme of(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final syntax = codeEditorTheme(context, followAppPalette: true);
+    final syntax = codeEditorTheme(context);
     final foreground = syntax['root']!.color!;
     return ColorTheme(
       background: syntax['root']!.backgroundColor!,

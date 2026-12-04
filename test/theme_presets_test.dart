@@ -82,7 +82,15 @@ void main() {
                       reason: '${editor.name} $token');
                 }
               }
-              expect(ColorTheme.of(context).background, colors.surface);
+              final json = ColorTheme.of(context);
+              expect(json.background, surface);
+              expect(json.colon, root.color);
+              expect(json.propertyKey, syntax['attr']!.color);
+              expect(json.string, syntax['string']!.color);
+              expect(json.number, syntax['number']!.color);
+              expect(json.keyword, syntax['literal']!.color);
+              expect(json.searchMatchColor, colors.inversePrimary);
+              expect(json.searchMatchCurrentColor, colors.primary);
               return const SizedBox();
             }),
           ));

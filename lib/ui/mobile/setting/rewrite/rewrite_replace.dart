@@ -235,7 +235,6 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
 
               final editorTheme = codeEditorTheme(context);
               return CodeForge(
-                key: codeEditorThemeKey(null, editorTheme),
                 controller: bodyTextController,
                 findController: findController,
                 lineWrap: true,

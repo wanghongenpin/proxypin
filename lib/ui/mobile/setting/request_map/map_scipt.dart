@@ -56,7 +56,6 @@ async function onRequest(context, request) {
     return SizedBox(
       height: 380,
       child: CodeForge(
-        key: codeEditorThemeKey(null, editorTheme),
         controller: script,
         language: langJavascript,
         editorTheme: editorTheme,

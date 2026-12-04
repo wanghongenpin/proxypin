@@ -50,8 +50,7 @@ class XmlViewerPage extends StatefulWidget {
 class _XmlViewerPageState extends State<XmlViewerPage> {
   late final CodeForgeController _controller;
 
-  /// 编辑器自动换行；CodeForge 的 lineWrap 是 late final，切换需要靠新的 key 重建组件，
-  /// controller 在本 State 持有，重建不会丢文本与撤销栈。
+  /// 编辑器自动换行，code_forge 11.7.1 在现有渲染对象上更新。
   bool _wrap = true;
 
   AppLocalizations get localizations => AppLocalizations.of(context)!;
@@ -223,9 +222,7 @@ class _XmlViewerPageState extends State<XmlViewerPage> {
       child: Container(
         decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor)),
         child: CodeForge(
-          // CodeForge 的 lineWrap 是 late final，切换换行靠新 key 重建；
-          // controller 在 State 里复用，文本不会丢。
-          key: codeEditorThemeKey(_wrap, editorTheme),
+          key: ValueKey(_wrap),
           controller: _controller,
           lineWrap: _wrap,
           language: HighlightLanguages.getLanguage(ContentType.xml),

@@ -243,7 +243,6 @@ class RewriteReplaceState extends State<DesktopRewriteReplace> {
 
               final editorTheme = codeEditorTheme(context);
               return CodeForge(
-                key: codeEditorThemeKey(null, editorTheme),
                 controller: bodyTextController,
                 lineWrap: true,
                 language: isJsonText() ? langJson : null,

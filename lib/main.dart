@@ -18,7 +18,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:code_forge/code_forge.dart';
 import 'package:flutter/material.dart';
 import 'package:proxypin/network/bin/configuration.dart';
 import 'package:proxypin/network/components/manager/environment_manager.dart';
@@ -41,14 +40,6 @@ import 'l10n/app_localizations.dart';
 ///@author wanghongen
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await RustLib.init();
-  } catch (e) {
-    // code_forge Rust FFI initialization may fail on iOS 14.x due to
-    // deployment-target / cargokit-build incompatibilities. Degrade
-    // gracefully instead of crashing the whole app at startup.
-    print('RustLib.init failed: $e');
-  }
 
   final windowController = Platforms.isDesktop() ? await DesktopMultiWindow.ensureInitialized() : null;
 
@@ -157,24 +148,32 @@ class FluentApp extends StatelessWidget {
       colorScheme = colorScheme.copyWith(
         // 默认蓝（设计稿 #4A6CF7）在深底上偏暗，切换为暗黑设计稿 --primary #5D7CFA；用户自选主题色不干预
         primary: appConfiguration.themeColor == const Color(0xFF4A6CF7) ? DarkPalette.primary : null,
-        surface: useAmoled ? Colors.black : DarkPalette.panel,
+        surface: DarkPalette.panel,
         onSurface: DarkPalette.text1,
         onSurfaceVariant: DarkPalette.text2,
         outlineVariant: DarkPalette.border,
-        surfaceDim: useAmoled ? Colors.black : null,
-        surfaceBright: useAmoled ? Colors.black : null,
-        surfaceContainerLowest: useAmoled ? Colors.black : null,
-        surfaceContainerLow: useAmoled ? Colors.black : DarkPalette.bg,
-        surfaceContainer: useAmoled ? Colors.black : DarkPalette.panel,
-        surfaceContainerHigh: useAmoled ? Colors.black : DarkPalette.panel,
-        surfaceContainerHighest: useAmoled ? Colors.black : DarkPalette.panel,
+        surfaceContainerLow: DarkPalette.bg,
+        surfaceContainer: DarkPalette.panel,
+        surfaceContainerHigh: DarkPalette.panel,
+        surfaceContainerHighest: DarkPalette.panel,
       );
     }
 
     final preset = appConfiguration.themePreset;
     final presetColors = preset.colorScheme(brightness);
-    if (presetColors != null && !useAmoled) colorScheme = presetColors;
-    final usePresetSurfaces = presetColors != null && !useAmoled;
+    if (presetColors != null) colorScheme = presetColors;
+    if (useAmoled) {
+      colorScheme = colorScheme.copyWith(
+        surface: Colors.black,
+        surfaceDim: Colors.black,
+        surfaceBright: Colors.black,
+        surfaceContainerLowest: Colors.black,
+        surfaceContainerLow: Colors.black,
+        surfaceContainer: Colors.black,
+        surfaceContainerHigh: Colors.black,
+        surfaceContainerHighest: Colors.black,
+      );
+    }
     var themeData = ThemeData(
       brightness: brightness,
       useMaterial3: useMaterial3,
@@ -191,7 +190,7 @@ class FluentApp extends StatelessWidget {
           scaffoldBackgroundColor: useAmoled ? Colors.black : DarkPalette.bg, dividerColor: DarkPalette.border);
     }
 
-    if (usePresetSurfaces) {
+    if (presetColors != null) {
       themeData = themeData.copyWith(
         scaffoldBackgroundColor: colorScheme.surfaceContainerLow,
         canvasColor: colorScheme.surface,
@@ -214,7 +213,7 @@ class FluentApp extends StatelessWidget {
         ),
         tabBarTheme: themeData.tabBarTheme.copyWith(
           labelColor: themeData.colorScheme.primary,
-          indicatorColor: themeColor,
+          indicatorColor: presetColors?.primary ?? themeColor,
           unselectedLabelColor: themeData.textTheme.titleMedium?.color,
         ),
       );

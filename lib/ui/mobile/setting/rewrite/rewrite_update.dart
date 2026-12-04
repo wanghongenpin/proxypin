@@ -287,7 +287,6 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
                   height: MediaQuery.of(context).size.height * 0.45,
                   decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor)),
                   child: CodeForge(
-                    key: codeEditorThemeKey(null, editorTheme),
                     controller: _codeDataController,
                     language: isJsonText() ? langJson : null,
                     editorTheme: editorTheme,

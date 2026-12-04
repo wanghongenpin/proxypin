@@ -87,7 +87,14 @@ class DesktopRequestListState extends State<DesktopRequestListWidget> with Autom
   void dispose() {
     RequestWidget.removeRowStatesByIds(container.map((request) => request.requestId));
     selectionController.clear();
+    RequestWidget.clearSelection();
     super.dispose();
+  }
+
+  void cancelSelection() {
+    selectionController.clear();
+    RequestWidget.clearSelection();
+    widget.panel.change(null, null);
   }
 
   @override
@@ -136,6 +143,7 @@ class DesktopRequestListState extends State<DesktopRequestListWidget> with Autom
                                 onRepeat: repeatSelected,
                                 onExport: exportSelected,
                                 onDelete: deleteSelected,
+                                onCancel: cancelSelection,
                                 onSelectAll: toggleSelectAllCurrent,
                                 visibleCount: currentVisibleCount)
                             : SizedBox()),

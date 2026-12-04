@@ -403,6 +403,15 @@ class _SettingPageState extends State<SettingPage> {
             if (Platform.isAndroid)
               ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                  leading: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                          color: AppColors.tint(AppColors.systemProxy, Theme.of(context).brightness),
+                          borderRadius: BorderRadius.circular(7)),
+                      child: Center(
+                          child: SvgIcon('globe',
+                              size: 17, color: AppColors.icon(AppColors.systemProxy, Theme.of(context).brightness)))),
                   title: Text(localizations.systemProxy, style: titleStyle),
                   trailing: SwitchWidget(
                       value: configuration.enableSystemProxy,

@@ -444,9 +444,7 @@ class _TextDiffPageState extends State<TextDiffPage> {
           margin: const EdgeInsets.fromLTRB(4, 0, 4, 4),
           decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor)),
           child: CodeForge(
-            // CodeForge 的 lineWrap 是 late final，切换得新 key 重建；
-            // controller 在 State 持有，重建不丢文本与撤销栈。
-            key: codeEditorThemeKey((isLeft, _wrap), editorTheme),
+            key: ValueKey((isLeft, _wrap)),
             controller: controller,
             lineWrap: _wrap,
             enableGuideLines: false,

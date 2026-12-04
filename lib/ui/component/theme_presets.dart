@@ -137,14 +137,10 @@ enum EditorColorScheme {
       };
 }
 
-Map<String, TextStyle> codeEditorTheme(
-  BuildContext context, {
-  bool followAppPalette = false,
-  bool useAppSurface = false,
-}) {
+Map<String, TextStyle> codeEditorTheme(BuildContext context, {bool useAppSurface = false}) {
   final theme = Theme.of(context);
   final active = theme.extension<ActiveThemePreset>();
-  final preference = followAppPalette ? null : active?.editorScheme.preset;
+  final preference = active?.editorScheme.preset;
   final preset = preference ?? active?.preset ?? ThemePreset.custom;
   final brightness = theme.brightness;
   final colors = preference?.colorScheme(brightness) ?? theme.colorScheme;
@@ -169,9 +165,6 @@ Map<String, TextStyle> codeEditorTheme(
               ),
   };
 }
-
-ValueKey<(Object?, int)> codeEditorThemeKey(Object? identity, Map<String, TextStyle> styles) =>
-    ValueKey((identity, Object.hashAllUnordered(styles.entries.map((entry) => Object.hash(entry.key, entry.value)))));
 
 Color _editorReadableColor(Color color, Color fallback, Color background) {
   final luminance = background.computeLuminance();

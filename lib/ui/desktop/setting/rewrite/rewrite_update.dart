@@ -292,7 +292,6 @@ class _RewriteUpdateAddState extends State<RewriteUpdateAddDialog> {
                       height: 230,
                       decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor)),
                       child: CodeForge(
-                        key: codeEditorThemeKey(null, editorTheme),
                         controller: _codeDataController,
                         language: isJsonText() ? langJson : null,
                         editorTheme: editorTheme,
