@@ -1,5 +1,6 @@
 #include "proxy_cleanup.h"
 
+#include <flutter/encodable_value.h>
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
 #include <windows.h>
@@ -17,7 +18,19 @@ namespace {
 constexpr wchar_t kInternetSettingsKey[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
 
-std::string SetExternalProxy(int port) {
+std::wstring Utf8ToWide(const std::string& text) {
+  if (text.empty()) {
+    return {};
+  }
+  const int size = ::MultiByteToWideChar(CP_UTF8, 0, text.data(),
+                                         static_cast<int>(text.size()), nullptr, 0);
+  std::wstring wide(static_cast<size_t>(size), L'\0');
+  ::MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()),
+                        wide.data(), size);
+  return wide;
+}
+
+std::string SetExternalProxy(const std::string& host, int port) {
   std::vector<RASENTRYNAMEW> entries(1);
   entries.front().dwSize = sizeof(RASENTRYNAMEW);
   DWORD bytes = sizeof(RASENTRYNAMEW);
@@ -33,7 +46,8 @@ std::string SetExternalProxy(int port) {
     return "Could not enumerate RAS connections: " + std::to_string(status);
   }
 
-  std::wstring address = L"http://127.0.0.1:" + std::to_wstring(port);
+  std::wstring address =
+      L"http://" + Utf8ToWide(host) + L":" + std::to_wstring(port);
   INTERNET_PER_CONN_OPTIONW options[2]{};
   options[0].dwOption = INTERNET_PER_CONN_FLAGS;
   options[0].Value.dwValue = PROXY_TYPE_DIRECT | PROXY_TYPE_PROXY;
@@ -76,16 +90,41 @@ void RegisterProxyHandoff(flutter::BinaryMessenger* messenger) {
       messenger, "com.proxypin/windows_proxy",
       &flutter::StandardMethodCodec::GetInstance());
   channel.SetMethodCallHandler([](const auto& call, auto result) {
-    if (call.method_name() != "handoff") {
+    const auto& method = call.method_name();
+    if (method == "clearProxy") {
+      // Last-resort cleanup used by the forced-exit path when Dart-side
+      // proxy restoration has already failed.
+      ClearSystemProxy();
+      result->Success();
+      return;
+    }
+    if (method != "handoff") {
       result->NotImplemented();
       return;
     }
-    const auto* port = std::get_if<int32_t>(call.arguments());
-    if (!port || *port <= 0 || *port > 65535) {
-      result->Error("invalid_proxy_port");
+    const auto* arguments =
+        std::get_if<flutter::EncodableMap>(call.arguments());
+    if (arguments == nullptr) {
+      result->Error("invalid_proxy_arguments",
+                    "handoff expects a host/port map");
       return;
     }
-    const auto error = SetExternalProxy(*port);
+    const auto host_it =
+        arguments->find(flutter::EncodableValue(std::string("host")));
+    const auto port_it =
+        arguments->find(flutter::EncodableValue(std::string("port")));
+    if (host_it == arguments->end() || port_it == arguments->end()) {
+      result->Error("invalid_proxy_arguments", "missing host or port");
+      return;
+    }
+    const auto* host = std::get_if<std::string>(&host_it->second);
+    const auto* port = std::get_if<int32_t>(&port_it->second);
+    if (host == nullptr || host->empty() || port == nullptr || *port <= 0 ||
+        *port > 65535) {
+      result->Error("invalid_proxy_arguments", "invalid host or port");
+      return;
+    }
+    const auto error = SetExternalProxy(*host, *port);
     if (!error.empty()) {
       result->Error("proxy_handoff_failed", error);
       return;

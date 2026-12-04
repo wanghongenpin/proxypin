@@ -196,13 +196,13 @@ class ProxyServer {
       if (proxy is LinuxSystemProxy) {
         await proxy.handoff(external.host, externalPort, enableSsl);
       } else if (proxy is WindowsSystemProxy) {
-        await proxy.handoff(externalPort, configuration.proxyPassDomains);
-      } else {
-        final ssl = proxy is MacSystemProxy ? _macProxySsl : enableSsl;
-        if (proxy is MacSystemProxy && _secureProxyTouched && !ssl) {
+        await proxy.handoff(external.host, externalPort, configuration.proxyPassDomains);
+      } else if (proxy is MacSystemProxy) {
+        final ssl = _macProxySsl;
+        if (_secureProxyTouched && !ssl) {
           await proxy.setHttps(false, port);
         }
-        await proxy.apply(externalPort, ssl, configuration.proxyPassDomains);
+        await proxy.handoff(external.host, externalPort, ssl, configuration.proxyPassDomains);
       }
     } else if (proxy is LinuxSystemProxy) {
       // Linux may have a snapshot left by a failed activation or a previous process.
@@ -214,11 +214,32 @@ class ProxyServer {
     _secureProxyTouched = false;
   }
 
-  /// 重启代理服务
-  Future<void> restart() => _serialize(() async {
-    await _stop(handoff: false);
+  /// 退出时的原生兜底清理：Dart 层恢复系统代理失败、用户仍确认退出后调用（目前仅 Windows）。
+  /// 正常停止/交接路径不走这里，避免误清外部代理交接结果。
+  Future<void> clearSystemProxyNative() async {
+    final proxy = _systemProxy;
+    if (proxy is WindowsSystemProxy) {
+      await proxy.clearSystemProxy();
+    }
+  }
+
+  /// 重新绑定监听：系统代理清理失败不能阻断套接字切换。
+  /// 失败时保留 _systemProxyActive 和备份，下一次 stop/退出仍会重试恢复代理设置。
+  Future<void> _rebind() async {
+    try {
+      await _stop(handoff: false);
+    } catch (error) {
+      logger.w('system proxy cleanup failed during restart, rebinding anyway', error: error);
+    }
+    // _stop 在代理清理处中断时监听尚未关闭，这里补上，否则 _start 会因 isRunning 直接空转。
+    if (isRunning) {
+      await server?.stop();
+    }
     await _start();
-  });
+  }
+
+  /// 重启代理服务
+  Future<void> restart() => _serialize(_rebind);
 
   ///检查是否监听端口 没有监听则启动
   Future<void> retryBind({bool onlyIfRunning = false}) => _serialize(() async {
@@ -228,8 +249,7 @@ class ProxyServer {
       socket.destroy();
     } catch (e) {
       logger.d('端口未被占用，尝试重新绑定 $port');
-      await _stop(handoff: false);
-      await _start();
+      await _rebind();
     }
   });
 

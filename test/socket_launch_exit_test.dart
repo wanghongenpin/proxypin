@@ -48,11 +48,20 @@ Future<String> _requestAppExit(WidgetTester tester) async {
   return (codec.decodeEnvelope(result!) as Map)['response'] as String;
 }
 
-Future<void> _mountLaunch(WidgetTester tester, ProxyServer server) async {
+Future<List<String>> _mountLaunch(WidgetTester tester, ProxyServer server) async {
   const windowChannel = MethodChannel('window_manager');
+  const proxyChannel = MethodChannel('com.proxypin/windows_proxy');
   final messenger = tester.binding.defaultBinaryMessenger;
+  final proxyCalls = <String>[];
   messenger.setMockMethodCallHandler(windowChannel, (_) async => true);
-  addTearDown(() => messenger.setMockMethodCallHandler(windowChannel, null));
+  messenger.setMockMethodCallHandler(proxyChannel, (call) async {
+    proxyCalls.add(call.method);
+    return null;
+  });
+  addTearDown(() {
+    messenger.setMockMethodCallHandler(windowChannel, null);
+    messenger.setMockMethodCallHandler(proxyChannel, null);
+  });
 
   await tester.pumpWidget(
     MaterialApp(
@@ -63,6 +72,7 @@ Future<void> _mountLaunch(WidgetTester tester, ProxyServer server) async {
     ),
   );
   await tester.pumpAndSettle();
+  return proxyCalls;
 }
 
 void main() {
@@ -109,7 +119,7 @@ void main() {
   for (final retrySucceeds in [true, false]) {
     testWidgets('platform exit after restore failure, retry succeeds=$retrySucceeds', (tester) async {
       final server = _ExitTestServer()..restore = () async => throw StateError('settings locked');
-      await _mountLaunch(tester, server);
+      final proxyCalls = await _mountLaunch(tester, server);
       final localizations = AppLocalizations.of(tester.element(find.byType(SocketLaunch)))!;
 
       final first = _requestAppExit(tester);
@@ -127,6 +137,10 @@ void main() {
         expect(find.textContaining(server.systemProxyBackupPath), findsOneWidget);
         await tester.tap(find.text(localizations.trayCloseExitAnyway));
         await tester.pumpAndSettle();
+        // 恢复失败仍确认退出时，Windows 必须由原生侧兜底清掉系统代理；其它平台无此通道。
+        expect(proxyCalls, Platform.isWindows ? ['clearProxy'] : isEmpty);
+      } else {
+        expect(proxyCalls, isEmpty);
       }
       expect(await second, 'exit');
       expect(server.attempts, 2);

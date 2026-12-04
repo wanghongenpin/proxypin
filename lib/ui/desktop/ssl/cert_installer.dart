@@ -49,6 +49,7 @@ class CertInstaller {
   static const String _debianAnchorDir = '/usr/local/share/ca-certificates';
   static const String _p11kitAnchorDir = '/etc/ca-certificates/trust-source/anchors';
   static const String _fedoraAnchorDir = '/etc/pki/ca-trust/source/anchors';
+  static const String _suseAnchorDir = '/etc/pki/trust/anchors';
 
   static String _certFileName(File certFile) {
     final name = certFile.uri.pathSegments.last;
@@ -56,7 +57,8 @@ class CertInstaller {
   }
 
   /// Linux 没有统一的根证书库：
-  ///  - Fedora/RHEL/openSUSE(Tumbleweed): /etc/pki/ca-trust/source/anchors + update-ca-trust
+  ///  - Fedora/RHEL: /etc/pki/ca-trust/source/anchors + update-ca-trust
+  ///  - openSUSE/SLE: /etc/pki/trust/anchors（p11-kit）+ update-ca-certificates
   ///  - Debian/Ubuntu: /usr/local/share/ca-certificates + update-ca-certificates
   ///  - Arch:          p11-kit 的 trust anchor + trust extract-compat
   /// 都需要 root，所以用 pkexec 触发 polkit 图形提权（只弹一次密码框）。
@@ -69,6 +71,11 @@ class CertInstaller {
     if (File('/usr/bin/update-ca-trust').existsSync() && Directory(_fedoraAnchorDir).existsSync()) {
       anchorDir = _fedoraAnchorDir;
       refresh = ['/usr/bin/update-ca-trust', 'extract'];
+    } else if (debianRefresh != null && Directory(_suseAnchorDir).existsSync()) {
+      // openSUSE 的 update-ca-certificates 基于 p11-kit，只扫描 /etc/pki/trust/anchors，
+      // 放到 Debian 目录会返回 0 却完全不生效。
+      anchorDir = _suseAnchorDir;
+      refresh = [debianRefresh];
     } else if (debianRefresh != null) {
       anchorDir = _debianAnchorDir;
       refresh = [debianRefresh];

@@ -311,6 +311,7 @@ void main() {
     final messenger = binding.defaultBinaryMessenger;
     var legacyWrites = 0;
     var rejectHandoff = true;
+    final handoffHosts = <String>[];
     final handoffPorts = <int>[];
     int? systemPort;
     messenger.setMockMethodCallHandler(plugin, (call) async {
@@ -323,7 +324,12 @@ void main() {
     });
     messenger.setMockMethodCallHandler(handoff, (call) async {
       expect(call.method, 'handoff');
-      final port = call.arguments as int;
+      final arguments = call.arguments as Map;
+      final host = arguments['host'] as String;
+      final port = arguments['port'] as int;
+      // A remote upstream must be carried verbatim, never rewritten to loopback.
+      expect(host, '10.0.0.5');
+      handoffHosts.add(host);
       handoffPorts.add(port);
       if (rejectHandoff) throw PlatformException(code: 'proxy_handoff_failed', message: 'WinINet write failed');
       systemPort = port;
@@ -331,7 +337,7 @@ void main() {
     });
     final windows = WindowsSystemProxy(run: (_, _) async => ProcessResult(1, 0, '', ''));
     final config = Configuration.fromJson({'port': 0, 'enableSystemProxy': true})
-      ..externalProxy = ProxyInfo.of('127.0.0.1', 8123);
+      ..externalProxy = ProxyInfo.of('10.0.0.5', 8123);
     final server = ProxyServer(config, systemProxy: windows);
     addTearDown(() async {
       rejectHandoff = false;
@@ -360,6 +366,43 @@ void main() {
     await server.stop();
     expect(legacyWrites, 1);
     expect(handoffPorts, [8123, 8123]);
+    expect(handoffHosts, ['10.0.0.5', '10.0.0.5']);
+  });
+
+  test('Windows clearSystemProxy invokes the native cleanup channel', () async {
+    const channel = MethodChannel('com.proxypin/windows_proxy');
+    final messenger = binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final windows = WindowsSystemProxy();
+    await windows.clearSystemProxy();
+    expect(calls, ['clearProxy']);
+  });
+
+  test('macOS hands off to the configured remote external proxy host', () async {
+    final commands = <String>[];
+    final mac = MacSystemProxy(
+      networkService: 'Wi-Fi',
+      run: (tool, args) async {
+        expect(tool, 'bash');
+        commands.add(args.last);
+        return ProcessResult(1, 0, '', '');
+      },
+    );
+    final config = Configuration.fromJson({'port': 0, 'enableSystemProxy': true})
+      ..externalProxy = ProxyInfo.of('10.0.0.5', 8123);
+    final server = ProxyServer(config, systemProxy: mac);
+    addTearDown(server.stop);
+    await server.start();
+    await CertificateManager.initCAConfig();
+    await server.stop();
+    expect(commands.any((command) => command.contains("-setwebproxy 'Wi-Fi' 10.0.0.5 8123")), isTrue);
+    expect(commands.any((command) => command.contains('127.0.0.1 8123')), isFalse);
   });
 
   test('an immediate stop waits for startup and restores the system proxy', () async {

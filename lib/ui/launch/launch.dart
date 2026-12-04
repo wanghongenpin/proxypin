@@ -218,6 +218,15 @@ class _SocketLaunchState extends State<SocketLaunch> with WindowListener, Widget
         stackTrace: stack,
       );
       if (!await _confirmExitWithProxySettings(backup)) return AppExitResponse.cancel;
+
+      // 用户仍要退出：给原生侧最后一次清理机会，避免系统代理残留在已死的回环端口上。
+      if (Platform.isWindows) {
+        try {
+          await widget.proxyServer.clearSystemProxyNative();
+        } catch (nativeError, nativeStack) {
+          logger.w('native proxy cleanup failed during forced exit', error: nativeError, stackTrace: nativeStack);
+        }
+      }
     }
 
     started = false;

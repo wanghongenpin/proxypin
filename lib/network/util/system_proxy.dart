@@ -197,7 +197,7 @@ class MacSystemProxy extends SystemProxy {
 
   ///mac设置代理地址
   @override
-  Future<bool> _setSystemProxy(int port, bool sslSetting, String proxyPassDomains) async {
+  Future<bool> _setSystemProxy(int port, bool sslSetting, String proxyPassDomains, {String host = '127.0.0.1'}) async {
     _hardwarePort = _hardwarePort ?? await hardwarePort();
     if (_hardwarePort == null || _hardwarePort!.isEmpty) {
       logger.e('hardwarePort is empty, cannot set system proxy');
@@ -211,8 +211,8 @@ class MacSystemProxy extends SystemProxy {
     }
 
     List<String> commands = [
-      'networksetup -setwebproxy $quotedName 127.0.0.1 $port',
-      sslSetting == true ? 'networksetup -setsecurewebproxy $quotedName 127.0.0.1 $port' : '',
+      'networksetup -setwebproxy $quotedName $host $port',
+      sslSetting == true ? 'networksetup -setsecurewebproxy $quotedName $host $port' : '',
       'networksetup -setproxybypassdomains $quotedName $bypass',
       'networksetup -setsocksfirewallproxystate $quotedName off',
     ];
@@ -256,6 +256,13 @@ class MacSystemProxy extends SystemProxy {
   Future<void> apply(int port, bool ssl, String passDomains) async {
     if (!await _setSystemProxy(port, ssl, passDomains)) {
       throw StateError('Could not set the macOS system proxy');
+    }
+  }
+
+  /// 交接到配置的外部代理，host 由调用方提供（可能是远程上游，不能写死回环地址）。
+  Future<void> handoff(String host, int port, bool ssl, String passDomains) async {
+    if (!await _setSystemProxy(port, ssl, passDomains, host: host)) {
+      throw StateError('Could not hand off the macOS system proxy');
     }
   }
 
@@ -360,10 +367,15 @@ class WindowsSystemProxy extends SystemProxy {
     );
   }
 
-  Future<void> handoff(int port, String proxyPassDomains) async {
+  Future<void> handoff(String host, int port, String proxyPassDomains) async {
     await _setProxyPassDomains(proxyPassDomains);
     // The plugin reports success even when a WinINet connection write fails.
-    await _handoffChannel.invokeMethod<void>('handoff', port);
+    await _handoffChannel.invokeMethod<void>('handoff', <String, Object?>{'host': host, 'port': port});
+  }
+
+  /// 退出兜底：直接由原生侧关闭系统代理，Dart 层恢复失败时使用。
+  Future<void> clearSystemProxy() async {
+    await _handoffChannel.invokeMethod<void>('clearProxy');
   }
 
   ///设置windows代理是否启用
