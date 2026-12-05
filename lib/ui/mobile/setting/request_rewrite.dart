@@ -465,9 +465,10 @@ class RewriteRule extends StatefulWidget {
   }
 }
 
-class _RewriteRuleState extends State<RewriteRule> {
+class _RewriteRuleState extends State<RewriteRule> with WidgetsBindingObserver {
   final rewriteReplaceKey = GlobalKey<RewriteReplaceState>();
   final rewriteUpdateKey = GlobalKey<RewriteUpdateState>();
+  final GlobalKey<FormState> formKey = GlobalKey<FormState>();
 
   late RequestRewriteRule rule;
   List<RewriteItem>? items;
@@ -478,10 +479,13 @@ class _RewriteRuleState extends State<RewriteRule> {
   AppLocalizations get localizations => AppLocalizations.of(context)!;
 
   final ScrollController scrollController = ScrollController();
+  bool _bodyFocused = false;
+  bool _keyboardVisible = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     rule = widget.rule ?? RequestRewriteRule(url: '', type: RuleType.responseReplace);
     items = widget.items;
     ruleType = rule.type;
@@ -495,7 +499,31 @@ class _RewriteRuleState extends State<RewriteRule> {
   }
 
   @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    final bottomInset = views.isNotEmpty ? views.first.viewInsets.bottom : 0.0;
+    if (bottomInset > 0) {
+      _keyboardVisible = true;
+    } else if (_keyboardVisible) {
+      _keyboardVisible = false;
+      if (_bodyFocused) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        if (mounted && _bodyFocused) {
+          setState(() => _bodyFocused = false);
+        }
+      }
+    }
+  }
+
+  void _onBodyFocusChanged(bool focused) {
+    if (_bodyFocused == focused || !mounted) return;
+    setState(() => _bodyFocused = focused);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     urlInput.dispose();
     nameInput.dispose();
     scrollController.dispose();
@@ -504,7 +532,6 @@ class _RewriteRuleState extends State<RewriteRule> {
 
   @override
   Widget build(BuildContext context) {
-    GlobalKey formKey = GlobalKey<FormState>();
     bool isCN = Localizations.localeOf(context) == const Locale.fromSubtags(languageCode: 'zh');
 
     return Scaffold(
@@ -526,12 +553,13 @@ class _RewriteRuleState extends State<RewriteRule> {
             TextButton(
                 child: Text(localizations.save),
                 onPressed: () async {
-                  if (!(formKey.currentState as FormState).validate()) {
+                  if (!(formKey.currentState?.validate() ?? false)) {
+                    FocusScope.of(context).unfocus();
                     FlutterToastr.show(localizations.cannotBeEmpty, context, position: FlutterToastr.center);
                     return;
                   }
 
-                  (formKey.currentState as FormState).save();
+                  formKey.currentState?.save();
                   rule.name = nameInput.text;
                   rule.url = urlInput.text;
                   items = rewriteReplaceKey.currentState?.getItems() ?? rewriteUpdateKey.currentState?.getItems();
@@ -553,84 +581,85 @@ class _RewriteRuleState extends State<RewriteRule> {
           ],
         ),
         body: Padding(
-          padding: const EdgeInsets.all(15),
-          child: NestedScrollView(
-              controller: scrollController,
-              headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
-                return <Widget>[
-                  SliverToBoxAdapter(
-                      child: Form(
-                    key: formKey,
-                    child: Column(children: <Widget>[
-                      Row(children: [
-                        SizedBox(
-                            width: 60,
-                            child: Text('${localizations.enable}:',
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500))),
-                        SwitchWidget(value: rule.enabled, onChanged: (val) => rule.enabled = val, scale: 0.8)
-                      ]),
-                      const SizedBox(height: 8),
-                      textField('${localizations.name}:', nameInput, localizations.pleaseEnter),
-                      const SizedBox(height: 8),
-                      // URL input with Method as prefix (method shown before the URL field)
-                      Row(children: [
-                        SizedBox(width: 60, child: Text('URL:', style: const TextStyle(fontSize: 16))),
-                        Expanded(
-                          child: TextFormField(
-                            controller: urlInput,
-                            validator: (val) => val?.isNotEmpty == true ? null : "",
-                            keyboardType: TextInputType.url,
-                            decoration: InputDecoration(
-                              hintText: 'https://www.example.com/api/*',
-                              hintStyle: TextStyle(color: Colors.grey.shade500),
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 10),
-                              errorStyle: const TextStyle(height: 0, fontSize: 0),
-                              border: const OutlineInputBorder(),
-                              prefixIcon: Padding(
-                                padding: const EdgeInsets.only(left: 6, right: 6),
-                                child: MethodPopupMenu(
-                                  value: rule.method,
-                                  showSeparator: true,
-                                  onChanged: (val) {
-                                    setState(() {
-                                      rule.method = val;
-                                    });
-                                  },
-                                ),
+          padding: EdgeInsets.fromLTRB(15, _bodyFocused ? 4 : 15, 15, _bodyFocused ? 4 : 15),
+          child: Column(
+            children: [
+              Visibility(
+                visible: !_bodyFocused,
+                maintainState: true,
+                child: Form(
+                  key: formKey,
+                  child: Column(children: <Widget>[
+                    Row(children: [
+                      SizedBox(
+                          width: 60,
+                          child: Text('${localizations.enable}:',
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500))),
+                      SwitchWidget(value: rule.enabled, onChanged: (val) => rule.enabled = val, scale: 0.8)
+                    ]),
+                    const SizedBox(height: 8),
+                    textField('${localizations.name}:', nameInput, localizations.pleaseEnter),
+                    const SizedBox(height: 8),
+                    // URL input with Method as prefix (method shown before the URL field)
+                    Row(children: [
+                      SizedBox(width: 60, child: Text('URL:', style: const TextStyle(fontSize: 16))),
+                      Expanded(
+                        child: TextFormField(
+                          controller: urlInput,
+                          validator: (val) => val?.isNotEmpty == true ? null : "",
+                          keyboardType: TextInputType.url,
+                          decoration: InputDecoration(
+                            hintText: 'https://www.example.com/api/*',
+                            hintStyle: TextStyle(color: Colors.grey.shade500),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 10),
+                            errorStyle: const TextStyle(height: 0, fontSize: 0),
+                            border: const OutlineInputBorder(),
+                            prefixIcon: Padding(
+                              padding: const EdgeInsets.only(left: 6, right: 6),
+                              child: MethodPopupMenu(
+                                value: rule.method,
+                                showSeparator: true,
+                                onChanged: (val) {
+                                  setState(() {
+                                    rule.method = val;
+                                  });
+                                },
                               ),
                             ),
                           ),
                         ),
-                      ]),
-                      const SizedBox(height: 8),
-                      Row(children: [
-                        SizedBox(
-                            width: 60,
-                            child: Text('${localizations.action}:',
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500))),
-                        SizedBox(
-                            width: 185,
-                            height: 50,
-                            child: DropdownButtonFormField<RuleType>(
-                              onSaved: (val) => rule.type = val!,
-                              initialValue: ruleType,
-                              decoration: const InputDecoration(
-                                  border: OutlineInputBorder(),
-                                  errorStyle: TextStyle(height: 0, fontSize: 0),
-                                  contentPadding: EdgeInsets.only(left: 5)),
-                              items: RuleType.values
-                                  .map((e) => DropdownMenuItem(value: e, child: Text(isCN ? e.label : e.name)))
-                                  .toList(),
-                              onChanged: onChangeType,
-                            )),
-                        const SizedBox(width: 10),
-                      ]),
-                      const SizedBox(height: 10),
+                      ),
                     ]),
-                  ))
-                ];
-              },
-              body: rewriteRule()),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      SizedBox(
+                          width: 60,
+                          child: Text('${localizations.action}:',
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500))),
+                      SizedBox(
+                          width: 185,
+                          height: 50,
+                          child: DropdownButtonFormField<RuleType>(
+                            onSaved: (val) => rule.type = val!,
+                            initialValue: ruleType,
+                            decoration: const InputDecoration(
+                                border: OutlineInputBorder(),
+                                errorStyle: TextStyle(height: 0, fontSize: 0),
+                                contentPadding: EdgeInsets.only(left: 5)),
+                            items: RuleType.values
+                                .map((e) => DropdownMenuItem(value: e, child: Text(isCN ? e.label : e.name)))
+                                .toList(),
+                            onChanged: onChangeType,
+                          )),
+                      const SizedBox(width: 10),
+                    ]),
+                    const SizedBox(height: 10),
+                  ]),
+                ),
+              ),
+              Expanded(child: rewriteRule()),
+            ],
+          ),
         ));
   }
 
@@ -647,6 +676,7 @@ class _RewriteRuleState extends State<RewriteRule> {
     }
 
     setState(() {
+      _bodyFocused = false;
       rewriteReplaceKey.currentState?.initItems(ruleType, items);
       rewriteUpdateKey.currentState?.initItems(ruleType, items);
     });
@@ -669,7 +699,11 @@ class _RewriteRuleState extends State<RewriteRule> {
     }
 
     return MobileRewriteReplace(
-        scrollController: scrollController, key: rewriteReplaceKey, items: items, ruleType: ruleType);
+        scrollController: scrollController,
+        key: rewriteReplaceKey,
+        items: items,
+        ruleType: ruleType,
+        onBodyFocusChanged: _onBodyFocusChanged);
   }
 
   Widget textField(String label, TextEditingController controller, String hint,

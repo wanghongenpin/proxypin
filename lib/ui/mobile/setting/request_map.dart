@@ -417,22 +417,26 @@ class MobileRequestMapEdit extends StatefulWidget {
   }
 }
 
-class _RequestMapEditState extends State<MobileRequestMapEdit> {
+class _RequestMapEditState extends State<MobileRequestMapEdit> with WidgetsBindingObserver {
   final mapLocalKey = GlobalKey<MobileMapLocaleState>();
   final mapScriptKey = GlobalKey<MobileMapScriptState>();
   final ScrollController scrollController = ScrollController();
+  final GlobalKey<FormState> formKey = GlobalKey<FormState>();
 
   late RequestMapRule rule;
 
   late RequestMapType mapType;
   late TextEditingController nameInput;
   late TextEditingController urlInput;
+  bool _bodyFocused = false;
+  bool _keyboardVisible = false;
 
   AppLocalizations get localizations => AppLocalizations.of(context)!;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     rule = widget.rule ?? RequestMapRule(url: widget.url ?? '', name: widget.title, type: RequestMapType.local);
     mapType = rule.type;
     nameInput = TextEditingController(text: rule.name);
@@ -440,7 +444,31 @@ class _RequestMapEditState extends State<MobileRequestMapEdit> {
   }
 
   @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    final bottomInset = views.isNotEmpty ? views.first.viewInsets.bottom : 0.0;
+    if (bottomInset > 0) {
+      _keyboardVisible = true;
+    } else if (_keyboardVisible) {
+      _keyboardVisible = false;
+      if (_bodyFocused) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        if (mounted && _bodyFocused) {
+          setState(() => _bodyFocused = false);
+        }
+      }
+    }
+  }
+
+  void _onBodyFocusChanged(bool focused) {
+    if (_bodyFocused == focused || !mounted) return;
+    setState(() => _bodyFocused = focused);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     urlInput.dispose();
     nameInput.dispose();
     scrollController.dispose();
@@ -449,7 +477,6 @@ class _RequestMapEditState extends State<MobileRequestMapEdit> {
 
   @override
   Widget build(BuildContext context) {
-    GlobalKey formKey = GlobalKey<FormState>();
     bool isCN = Localizations.localeOf(context) == const Locale.fromSubtags(languageCode: 'zh');
 
     return Scaffold(
@@ -461,12 +488,13 @@ class _RequestMapEditState extends State<MobileRequestMapEdit> {
               TextButton(
                   child: Text(localizations.save),
                   onPressed: () async {
-                    if (!(formKey.currentState as FormState).validate()) {
+                    if (!(formKey.currentState?.validate() ?? false)) {
+                      FocusScope.of(context).unfocus();
                       FlutterToastr.show(localizations.cannotBeEmpty, context, position: FlutterToastr.center);
                       return;
                     }
 
-                    (formKey.currentState as FormState).save();
+                    formKey.currentState?.save();
                     rule.name = nameInput.text;
                     rule.url = urlInput.text;
                     rule.type = mapType;
@@ -493,55 +521,54 @@ class _RequestMapEditState extends State<MobileRequestMapEdit> {
                   })
             ]),
         body: Container(
-          padding: const EdgeInsets.all(15),
-          child: NestedScrollView(
-            controller: scrollController,
-            headerSliverBuilder: (BuildContext context, bool innerBoxIsScrolled) {
-              return <Widget>[
-                SliverToBoxAdapter(
-                    child: Form(
-                        key: formKey,
-                        child: Column(
-                            mainAxisAlignment: MainAxisAlignment.start,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Row(children: [
-                                SizedBox(width: 55, child: Text('${localizations.enable}:')),
-                                SwitchWidget(value: rule.enabled, onChanged: (val) => rule.enabled = val, scale: 0.8)
-                              ]),
-                              const SizedBox(height: 5),
-                              textField('${localizations.name}:', nameInput, localizations.pleaseEnter),
-                              const SizedBox(height: 5),
-                              textField('URL:', urlInput, 'https://www.example.com/api/*', required: true),
-                              const SizedBox(height: 5),
-                              Row(children: [
-                                SizedBox(width: 60, child: Text('${localizations.action}:')),
-                                SizedBox(
-                                    width: 150,
-                                    height: 33,
-                                    child: DropdownButtonFormField<RequestMapType>(
-                                      onSaved: (val) => rule.type = val!,
-                                      initialValue: mapType,
-                                      decoration: InputDecoration(
-                                          errorStyle: const TextStyle(height: 0, fontSize: 0),
-                                          contentPadding: const EdgeInsets.only(left: 7, right: 7),
-                                          focusedBorder: focusedBorder(),
-                                          border: const OutlineInputBorder()),
-                                      items: RequestMapType.values
-                                          .map((e) => DropdownMenuItem(
-                                              value: e,
-                                              child:
-                                                  Text(!isCN ? e.name : e.label, style: const TextStyle(fontSize: 13))))
-                                          .toList(),
-                                      onChanged: onChangeType,
-                                    )),
-                                const SizedBox(width: 10),
-                              ]),
-                              const SizedBox(height: 10),
-                            ])))
-              ];
-            },
-            body: mapRule(),
+          padding: EdgeInsets.fromLTRB(15, _bodyFocused ? 4 : 15, 15, _bodyFocused ? 4 : 15),
+          child: Column(
+            children: [
+              Visibility(
+                visible: !_bodyFocused,
+                maintainState: true,
+                child: Form(
+                    key: formKey,
+                    child: Column(
+                        mainAxisAlignment: MainAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(children: [
+                            SizedBox(width: 55, child: Text('${localizations.enable}:')),
+                            SwitchWidget(value: rule.enabled, onChanged: (val) => rule.enabled = val, scale: 0.8)
+                          ]),
+                          const SizedBox(height: 5),
+                          textField('${localizations.name}:', nameInput, localizations.pleaseEnter),
+                          const SizedBox(height: 5),
+                          textField('URL:', urlInput, 'https://www.example.com/api/*', required: true),
+                          const SizedBox(height: 5),
+                          Row(children: [
+                            SizedBox(width: 60, child: Text('${localizations.action}:')),
+                            SizedBox(
+                                width: 150,
+                                height: 33,
+                                child: DropdownButtonFormField<RequestMapType>(
+                                  onSaved: (val) => rule.type = val!,
+                                  initialValue: mapType,
+                                  decoration: InputDecoration(
+                                      errorStyle: const TextStyle(height: 0, fontSize: 0),
+                                      contentPadding: const EdgeInsets.only(left: 7, right: 7),
+                                      focusedBorder: focusedBorder(),
+                                      border: const OutlineInputBorder()),
+                                  items: RequestMapType.values
+                                      .map((e) => DropdownMenuItem(
+                                          value: e,
+                                          child: Text(!isCN ? e.name : e.label, style: const TextStyle(fontSize: 13))))
+                                      .toList(),
+                                  onChanged: onChangeType,
+                                )),
+                            const SizedBox(width: 10),
+                          ]),
+                          const SizedBox(height: 10),
+                        ])),
+              ),
+              Expanded(child: mapRule()),
+            ],
           ),
         ));
   }
@@ -549,15 +576,22 @@ class _RequestMapEditState extends State<MobileRequestMapEdit> {
   void onChangeType(RequestMapType? val) async {
     if (mapType == val) return;
     mapType = val!;
-    setState(() {});
+    setState(() {
+      _bodyFocused = false;
+    });
   }
 
   Widget mapRule() {
     if (mapType == RequestMapType.script) {
-      return MobileMapScript(key: mapScriptKey, script: widget.item?.script);
+      return MobileMapScript(
+          key: mapScriptKey, script: widget.item?.script, onBodyFocusChanged: _onBodyFocusChanged);
     }
 
-    return MobileMapLocal(scrollController: scrollController, key: mapLocalKey, item: widget.item);
+    return MobileMapLocal(
+        scrollController: scrollController,
+        key: mapLocalKey,
+        item: widget.item,
+        onBodyFocusChanged: _onBodyFocusChanged);
   }
 
   Widget textField(String label, TextEditingController controller, String hint,

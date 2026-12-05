@@ -6,8 +6,9 @@ import 'package:re_highlight/languages/javascript.dart';
 
 class MobileMapScript extends StatefulWidget {
   final String? script;
+  final ValueChanged<bool>? onBodyFocusChanged;
 
-  const MobileMapScript({super.key, this.script});
+  const MobileMapScript({super.key, this.script, this.onBodyFocusChanged});
 
   @override
   State<MobileMapScript> createState() => MobileMapScriptState();
@@ -52,14 +53,15 @@ async function onRequest(context, request) {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 380,
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: widget.onBodyFocusChanged,
       child: CodeForge(
         controller: script,
         language: langJavascript,
         editorTheme: monokaiSublimeTheme,
         enableGuideLines: false,
-        autoFocus: true,
         textStyle: const TextStyle(fontSize: 13),
       ),
     );

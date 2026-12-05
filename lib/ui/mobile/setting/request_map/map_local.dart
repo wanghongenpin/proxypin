@@ -31,8 +31,9 @@ import '../../../component/utils.dart';
 class MobileMapLocal extends StatefulWidget {
   final RequestMapItem? item;
   final ScrollController? scrollController;
+  final ValueChanged<bool>? onBodyFocusChanged;
 
-  const MobileMapLocal({super.key, this.item, this.scrollController});
+  const MobileMapLocal({super.key, this.item, this.scrollController, this.onBodyFocusChanged});
 
   @override
   State<MobileMapLocal> createState() => MobileMapLocaleState();
@@ -113,6 +114,7 @@ class MobileMapLocaleState extends State<MobileMapLocal> {
   //tabBar
   TabBar tabBar(List<String> tabs) {
     return TabBar(
+        onTap: (_) => FocusScope.of(context).unfocus(),
         tabs: tabs
             .map((label) => Tab(
                   height: 38,
@@ -125,7 +127,7 @@ class MobileMapLocaleState extends State<MobileMapLocal> {
   Widget body() {
     bool isCN = Localizations.localeOf(context) == const Locale.fromSubtags(languageCode: 'zh');
 
-    return Obx(() => ListView(physics: const ClampingScrollPhysics(), children: [
+    return Obx(() => Column(children: [
           Row(mainAxisAlignment: MainAxisAlignment.start, crossAxisAlignment: CrossAxisAlignment.center, children: [
             const SizedBox(width: 5),
             Text("${localizations.type}: "),
@@ -143,21 +145,31 @@ class MobileMapLocaleState extends State<MobileMapLocal> {
                             child: Text(!isCN ? e.name.toUpperCase() : e.label,
                                 style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500))))
                         .toList(),
-                    onChanged: (val) => bodyType.value = val ?? ReplaceBodyType.text.name)),
+                    onChanged: (val) {
+                      FocusScope.of(context).unfocus();
+                      bodyType.value = val ?? ReplaceBodyType.text.name;
+                    })),
           ]),
-          const SizedBox(height: 10),
-          if (bodyType.value == ReplaceBodyType.file.name)
-            fileBodyEdit()
-          else
-            TextFormField(
-                controller: bodyTextController,
-                scrollPhysics: const BouncingScrollPhysics(),
-                scrollController: bodyScrollController,
-                style: const TextStyle(fontSize: 14),
-                minLines: 18,
-                maxLines: 20,
-                decoration: decoration(localizations.replaceBodyWith,
-                    hintText: '${localizations.example} {"code":"200","data":{}}')),
+          const SizedBox(height: 8),
+          Expanded(
+            child: bodyType.value == ReplaceBodyType.file.name
+                ? Align(alignment: Alignment.topCenter, child: fileBodyEdit())
+                : Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onFocusChange: widget.onBodyFocusChanged,
+                    child: TextFormField(
+                        controller: bodyTextController,
+                        scrollPhysics: const ClampingScrollPhysics(),
+                        style: const TextStyle(fontSize: 14),
+                        expands: true,
+                        minLines: null,
+                        maxLines: null,
+                        textAlignVertical: TextAlignVertical.top,
+                        decoration: decoration(localizations.replaceBodyWith,
+                            hintText: '${localizations.example} {"code":"200","data":{}}')),
+                  ),
+          ),
         ]));
   }
 
