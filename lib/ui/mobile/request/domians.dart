@@ -30,6 +30,7 @@ import 'package:proxypin/network/http/http_client.dart';
 import 'package:proxypin/ui/component/model/search_model.dart';
 import 'package:proxypin/ui/component/multi_select_controller.dart';
 import 'package:proxypin/ui/component/widgets.dart';
+import 'package:proxypin/ui/configuration.dart';
 import 'package:proxypin/ui/mobile/request/request_sequence.dart';
 import 'package:proxypin/utils/export_request.dart';
 import 'package:proxypin/utils/lang.dart';
@@ -219,7 +220,13 @@ class DomainListState extends State<DomainList> with AutomaticKeepAliveClientMix
 
   Widget title(int index) {
     var value = containerMap[view.elementAt(index)];
-    var time = value == null ? '' : formatDate(value.last.requestTime, [m, '/', d, ' ', HH, ':', nn, ':', ss]);
+    final use12h = AppConfiguration.current?.use12HourFormat == true;
+    var time = value == null
+        ? ''
+        : formatDate(
+            value.last.requestTime,
+            use12h ? [m, '/', d, ' ', hh, ':', nn, ':', ss, ' ', am] : [m, '/', d, ' ', HH, ':', nn, ':', ss],
+          );
 
     return ListTile(
         visualDensity: const VisualDensity(vertical: -4),

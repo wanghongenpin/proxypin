@@ -33,6 +33,7 @@ import 'package:proxypin/network/http/http_client.dart';
 import 'package:proxypin/storage/favorites.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/component/widgets.dart';
+import 'package:proxypin/ui/configuration.dart';
 import 'package:proxypin/ui/content/panel.dart';
 import 'package:proxypin/ui/mobile/request/repeat.dart';
 import 'package:proxypin/utils/replay_task.dart';
@@ -198,7 +199,11 @@ class _FavoriteItemState extends State<_FavoriteItem> {
               if (request.graphqlOperationName != null) graphqlOperationSpan(request, fontSize: 14)!,
             ]));
 
-    var time = formatDate(request.requestTime, [mm, '-', d, ' ', HH, ':', nn, ':', ss]);
+    final use12h = AppConfiguration.current?.use12HourFormat == true;
+    var time = formatDate(
+      request.requestTime,
+      use12h ? [mm, '-', d, ' ', hh, ':', nn, ':', ss, ' ', am] : [mm, '-', d, ' ', HH, ':', nn, ':', ss],
+    );
     String subtitle =
         '$time - [${response?.status.code ?? ''}]  ${response?.contentType.name.toUpperCase() ?? ''} ${response?.costTime() ?? ''} ';
 
