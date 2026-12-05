@@ -277,6 +277,9 @@ class _SocketLaunchState extends State<SocketLaunch> with WindowListener, Widget
       if (Platforms.isMobile() && started == false) {
         Vpn.isRunning().then((value) {
           Vpn.isVpnStarted = value;
+          if (value && !widget.proxyServer.isRunning) {
+            widget.proxyServer.start();
+          }
           SocketLaunch.startStatus.value = ValueWrap.of(value);
         });
       }
@@ -329,8 +332,8 @@ class _SocketLaunchState extends State<SocketLaunch> with WindowListener, Widget
     if (_exitRequest != null) return;
     if (started) {
       if (!widget.serverLaunch) {
-        widget.onStop?.call();
         _updateStarted(false);
+        await widget.onStop?.call();
         return;
       }
 

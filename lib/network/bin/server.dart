@@ -150,6 +150,11 @@ class ProxyServer {
     return server;
   }
 
+  /// Close all active client connections without unbinding the listening socket.
+  void closeConnections() {
+    server?.closeConnections();
+  }
+
   /// 停止代理服务
   Future<Server?> stop() => _serialize(_stop);
 

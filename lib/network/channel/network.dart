@@ -84,7 +84,7 @@ class Server extends Network {
   Server(this.configuration, {this.listener});
 
   Future<ServerSocket> bind(int port) async {
-    serverSocket = await ServerSocket.bind(InternetAddress.anyIPv4, port);
+    serverSocket = await ServerSocket.bind(InternetAddress.anyIPv4, port, shared: true);
     serverSubscription = serverSocket.listen((socket) {
       var channel = Channel(socket);
       _connections.add(channel);
@@ -110,10 +110,9 @@ class Server extends Network {
     return serverSocket;
   }
 
-  Future<ServerSocket> stop() async {
-    if (!isRunning) return serverSocket;
-    isRunning = false;
-    for (var channel in _connections) {
+  /// 关闭当前所有已建立的客户端连接，但保持 ServerSocket 监听以便随时快速恢复抓包。
+  void closeConnections() {
+    for (var channel in List.of(_connections)) {
       if (channel.isClosed) continue;
       try {
         logger.d('Closing socket: ${channel.remoteSocketAddress.host}:${channel.remoteSocketAddress.port}');
@@ -123,6 +122,12 @@ class Server extends Network {
       }
     }
     _connections.clear();
+  }
+
+  Future<ServerSocket> stop() async {
+    if (!isRunning) return serverSocket;
+    isRunning = false;
+    closeConnections();
     //关闭监听
     serverSubscription?.cancel();
     serverSubscription = null;

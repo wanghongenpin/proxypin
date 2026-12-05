@@ -98,8 +98,11 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
 
   AppLocalizations get localizations => AppLocalizations.of(context)!;
 
+  bool get _isCaptureActive => Vpn.isVpnStarted || SocketLaunch.startStatus.value.get() == true;
+
   @override
   void onRequest(Channel channel, HttpRequest request) {
+    if (!_isCaptureActive) return;
     MobileApp.requestStateKey.currentState!.add(channel, request);
     PictureInPicture.addData(request.requestUrl);
 
@@ -111,12 +114,14 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
 
   @override
   void onResponse(ChannelContext channelContext, HttpResponse response) {
+    if (!_isCaptureActive) return;
     MobileApp.requestStateKey.currentState!.addResponse(channelContext, response);
     NetworkTabController.current?.updateResponse(response);
   }
 
   @override
   void onMessage(Channel channel, HttpMessage message, WebSocketFrame frame) {
+    if (!_isCaptureActive) return;
     var panel = NetworkTabController.current;
     if (panel?.request.get() == message || panel?.response.get() == message) {
       panel?.changeState();
@@ -502,11 +507,14 @@ class RequestPageState extends State<RequestPage> {
               startup: proxyServer.configuration.startup,
               serverLaunch: false,
               onStart: () async {
-                String host = Platform.isAndroid ? await localIp(readCache: false) : "127.0.0.1";
-                int port = proxyServer.port;
-                if (Platform.isIOS) {
+                if (!proxyServer.isRunning) {
+                  await proxyServer.start();
+                } else if (Platform.isIOS) {
                   await proxyServer.retryBind();
                 }
+
+                String host = Platform.isAndroid ? await localIp(readCache: false) : "127.0.0.1";
+                int port = proxyServer.port;
 
                 if (remoteDevice.value.ipProxy == true) {
                   host = remoteDevice.value.host!;
@@ -515,7 +523,10 @@ class RequestPageState extends State<RequestPage> {
 
                 Vpn.startVpn(host, port, proxyServer.configuration, ipProxy: remoteDevice.value.ipProxy);
               },
-              onStop: () => Vpn.stopVpn()),
+              onStop: () async {
+                await Vpn.stopVpn();
+                proxyServer.closeConnections();
+              }),
             ),
           );
         });

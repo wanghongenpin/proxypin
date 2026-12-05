@@ -196,6 +196,7 @@ class ProxyVpnService : VpnService(), ProtectSocket {
         isRunning = false
         unregisterNetworkCallback()
         stopTunnelLocked()
+        ConnectionManager.instance.closeAll()
         stopForeground(STOP_FOREGROUND_REMOVE)
         vpnConfig = null
     }

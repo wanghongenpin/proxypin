@@ -42,9 +42,11 @@ class PictureInPicturePlugin : AndroidFlutterPlugin() {
             }
 
             val isRunning = ProxyVpnService.isRunning
+            var nextRunning = isRunning
 
             if (isRunning) {
                 activity.startService(ProxyVpnService.stopVpnIntent(activity))
+                nextRunning = false
             } else {
                 val prepareVpn = ProxyVpnService.prepareVpn(
                     activity,
@@ -65,12 +67,16 @@ class PictureInPicturePlugin : AndroidFlutterPlugin() {
                             setSystemProxy
                         )
                     )
+                    nextRunning = true
                 }
             }
 
+            // 立即同步抓包状态给 Flutter，确保画中画暂停时立刻停止记录与关闭活跃连接
+            channel?.invokeMethod("vpnStateChanged", nextRunning)
+
             //设置画中画参数
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                updatePictureInPictureParams(!isRunning)
+                updatePictureInPictureParams(nextRunning)
             }
         }
     }

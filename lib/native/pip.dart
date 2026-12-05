@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:proxypin/native/vpn.dart';
+import 'package:proxypin/network/bin/server.dart';
 import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/ui/launch/launch.dart';
 import 'package:proxypin/ui/mobile/mobile.dart';
@@ -16,11 +17,23 @@ class PictureInPicture {
       logger.d("pictureInPicture MethodCallHandler ${call.method}");
       if (call.method == 'cleanSession') {
         MobileApp.requestStateKey.currentState?.clean();
+      } else if (call.method == 'vpnStateChanged') {
+        final running = call.arguments == true;
+        Vpn.isVpnStarted = running;
+        SocketLaunch.startStatus.value = ValueWrap.of(running);
+        if (!running) {
+          ProxyServer.current?.closeConnections();
+        } else if (ProxyServer.current?.isRunning == false) {
+          ProxyServer.current?.start();
+        }
       } else if (call.method == 'exitPictureInPictureMode') {
         inPip = false;
         Vpn.isRunning().then((value) {
           Vpn.isVpnStarted = value;
           SocketLaunch.startStatus.value = ValueWrap.of(value);
+          if (!value) {
+            ProxyServer.current?.closeConnections();
+          }
         });
       }
 
