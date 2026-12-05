@@ -22,8 +22,9 @@ import '../../component/model/search_model.dart';
 class MobileSearch extends StatefulWidget {
   final Function(SearchModel searchModel)? onSearch;
   final bool showSearch;
+  final String? initialKeyword;
 
-  const MobileSearch({super.key, this.onSearch, this.showSearch = false});
+  const MobileSearch({super.key, this.onSearch, this.showSearch = false, this.initialKeyword});
 
   @override
   State<StatefulWidget> createState() {
@@ -41,8 +42,23 @@ class MobileSearchState extends State<MobileSearch> {
   void initState() {
     super.initState();
 
+    if (widget.initialKeyword != null && widget.initialKeyword!.isNotEmpty) {
+      _keywordController.text = widget.initialKeyword!;
+      searchModel.keyword = widget.initialKeyword!;
+      searchModel.searchOptions = {
+        Option.url,
+        Option.method,
+        Option.responseContentType,
+        Option.requestHeader,
+        Option.requestBody,
+        Option.responseHeader,
+        Option.responseBody,
+      };
+      _searched = true;
+    }
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.showSearch) {
+      if (widget.showSearch && (widget.initialKeyword == null || widget.initialKeyword!.isEmpty)) {
         showSearch();
       }
     });

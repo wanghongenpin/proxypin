@@ -18,12 +18,16 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:date_format/date_format.dart';
 import 'package:proxypin/network/bin/configuration.dart';
 import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/storage/path.dart';
+import 'package:proxypin/ui/configuration.dart';
 import 'package:proxypin/utils/files.dart';
 import 'package:proxypin/utils/har.dart';
 import 'package:proxypin/utils/listenable_list.dart';
@@ -237,15 +241,131 @@ class HistoryStorage {
     return historyItem;
   }
 
-  //添加历史
-  Future<HistoryItem> addHarFile(XFile file) async {
-    var readAsBytes = await file.readAsString();
-    var json = jsonDecode(readAsBytes);
+  /// 流式搜索单条历史记录：先按名称匹配，再逐行扫描原始文件（避免全量加载进内存），
+  /// 仅对首条命中行做 JSON 解析以提取示例 URL 和命中位置。
+  Future<HistorySearchMatch?> searchHistory(HistoryItem history, String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return null;
+    final lowerQuery = trimmed.toLowerCase();
+    final nameMatched = history.name.toLowerCase().contains(lowerQuery);
+
+    final homePath = await _homePath();
+    final file = File('$homePath${Platform.pathSeparator}${Files.getName(history.path)}');
+
+    int matchCount = 0;
+    String? sampleUrl;
+    String? matchLocation;
+
+    if (await file.exists()) {
+      try {
+        final lines = file.openRead().transform(utf8.decoder).transform(const LineSplitter());
+        await for (final rawLine in lines) {
+          final line = rawLine.trim();
+          if (line.isEmpty) continue;
+          if (!line.toLowerCase().contains(lowerQuery)) continue;
+
+          matchCount++;
+          if (sampleUrl == null) {
+            try {
+              final jsonLine = line.endsWith(',') ? line.substring(0, line.length - 1) : line;
+              final decoded = jsonDecode(jsonLine);
+              if (decoded is Map) {
+                final req = decoded['request'] as Map?;
+                final res = decoded['response'] as Map?;
+                final url = req?['url']?.toString() ?? '';
+                sampleUrl = url;
+                if (url.toLowerCase().contains(lowerQuery)) {
+                  matchLocation = 'URL';
+                } else if ((req?['postData']?['text']?.toString().toLowerCase().contains(lowerQuery) ?? false) ||
+                    (res?['content']?['text']?.toString().toLowerCase().contains(lowerQuery) ?? false)) {
+                  matchLocation = 'Body';
+                } else {
+                  matchLocation = 'Header';
+                }
+              }
+            } catch (_) {
+              // 忽略单行解析异常，仍保留命中计数
+            }
+          }
+        }
+      } catch (e) {
+        logger.e('搜索历史文件失败 ${history.path}', error: e);
+      }
+    }
+
+    if (!nameMatched && matchCount == 0) {
+      return null;
+    }
+
+    return HistorySearchMatch(
+      history: history,
+      nameMatched: nameMatched,
+      matchCount: matchCount,
+      sampleUrl: sampleUrl,
+      matchLocation: matchLocation ?? (nameMatched ? 'Name' : null),
+    );
+  }
+
+  /// 将单条历史记录直接包装为 .har 并写入目标文件（在后台 Isolate 中零解析拼接，不阻塞 UI）。
+  Future<File> exportHistoryHarToFile(HistoryItem item, String outPath) async {
+    final homePath = await _homePath();
+    final srcPath = '$homePath${Platform.pathSeparator}${Files.getName(item.path)}';
+    final name = item.name;
+    final appVersion = AppConfiguration.version;
+
+    await Isolate.run(() {
+      final harText = _wrapRawHistoryAsHar(srcPath, name, appVersion);
+      File(outPath).writeAsStringSync(harText);
+    });
+    return File(outPath);
+  }
+
+  /// 将多条历史记录打包为 ZIP 并直接写入目标路径（在后台 Isolate 中零解析拼接 + 快速压缩，不阻塞 UI）。
+  Future<File> exportHistoriesZipToFile(List<HistoryItem> items, String outZipPath) async {
+    final homePath = await _homePath();
+    final specs = [
+      for (final item in items)
+        (
+          filePath: '$homePath${Platform.pathSeparator}${Files.getName(item.path)}',
+          name: item.name,
+          createTime: item.createTime.millisecondsSinceEpoch,
+        )
+    ];
+    final appVersion = AppConfiguration.version;
+
+    await Isolate.run(() => _buildHistoriesZipInIsolate(specs, appVersion, outZipPath));
+    return File(outZipPath);
+  }
+
+  /// 从 ZIP 压缩包批量导入历史记录（在后台 Isolate 解压与提取 HAR 条目，避免大包卡顿 UI）。
+  Future<List<HistoryItem>> importArchiveBytes(Uint8List bytes) async {
+    final extracted = await Isolate.run(() => _extractZipHistoriesInIsolate(bytes));
+    final imported = <HistoryItem>[];
+    for (final entry in extracted) {
+      final historyFile = await HistoryStorage.openFile("${DateTime.now().millisecondsSinceEpoch}.txt");
+      await historyFile.writeAsString(entry.rawLines);
+      final name = entry.name.trim().isEmpty
+          ? formatDate(DateTime.now(), [mm, '-', d, ' ', HH, ':', nn, ':', ss])
+          : entry.name;
+      final item = await addHistory(name, historyFile, entry.count);
+      imported.add(item);
+      await Future.delayed(const Duration(milliseconds: 2));
+    }
+    return imported;
+  }
+
+  /// 从 HAR 文本内容导入单条历史记录。
+  Future<HistoryItem> addHarContent(String content, {String? fallbackName}) async {
+    var json = jsonDecode(content);
     var log = json['log'];
-    String name = formatDate(DateTime.now(), [mm, '-', d, ' ', HH, ':', nn, ':', ss]);
-    List? pages = log['pages'] as List?;
-    if (pages?.isNotEmpty == true) {
-      name = pages?.first['title'];
+    String name = (fallbackName != null && fallbackName.trim().isNotEmpty)
+        ? fallbackName
+        : formatDate(DateTime.now(), [mm, '-', d, ' ', HH, ':', nn, ':', ss]);
+    if (fallbackName == null || fallbackName.trim().isEmpty) {
+      List? pages = log['pages'] as List?;
+      if (pages?.isNotEmpty == true && pages?.first['title'] != null) {
+        name = pages!.first['title'].toString();
+      }
     }
 
     //解析请求
@@ -253,6 +373,12 @@ class HistoryStorage {
     var list = entries.map((e) => Har.toRequest(e)).toList();
 
     return addRequests(list, name: name);
+  }
+
+  //添加历史
+  Future<HistoryItem> addHarFile(XFile file) async {
+    var content = await file.readAsString();
+    return addHarContent(content);
   }
 }
 
@@ -442,6 +568,23 @@ class HistoryItem {
   }
 }
 
+/// 单条历史记录的搜索命中摘要
+class HistorySearchMatch {
+  final HistoryItem history;
+  final bool nameMatched;
+  final int matchCount;
+  final String? sampleUrl;
+  final String? matchLocation;
+
+  const HistorySearchMatch({
+    required this.history,
+    required this.nameMatched,
+    required this.matchCount,
+    this.sampleUrl,
+    this.matchLocation,
+  });
+}
+
 /// 按 stableId 从列表中挑出对应的历史记录，保持入参列表的顺序。
 ///
 /// 纯函数、无 I/O，供批量删除和测试使用。删除等异步操作会让索引漂移，
@@ -451,4 +594,103 @@ List<HistoryItem> pickHistoriesByIds(Iterable<HistoryItem> items, Set<int> stabl
     return const <HistoryItem>[];
   }
   return items.where((item) => stableIds.contains(item.stableId)).toList();
+}
+
+String _wrapRawHistoryAsHar(String srcPath, String name, String appVersion) {
+  final file = File(srcPath);
+  String raw = file.existsSync() ? file.readAsStringSync().trim() : '';
+  if (raw.endsWith(',')) {
+    raw = raw.substring(0, raw.length - 1);
+  }
+  final title = name.contains('ProxyPin') ? name : '[ProxyPin]$name';
+  final header = jsonEncode({
+    'version': '1.2',
+    'creator': {'name': 'ProxyPin', 'version': appVersion},
+    'pages': [
+      {
+        'title': title,
+        'id': 'ProxyPin',
+        'pageTimings': {'onContentLoad': -1, 'onLoad': -1},
+      }
+    ],
+  });
+  return '{"log":${header.substring(0, header.length - 1)},"entries":[$raw]}}';
+}
+
+void _buildHistoriesZipInIsolate(
+  List<({String filePath, String name, int createTime})> specs,
+  String appVersion,
+  String outZipPath,
+) {
+  final archive = Archive();
+  final manifest = <Map<String, dynamic>>[];
+
+  for (int i = 0; i < specs.length; i++) {
+    final spec = specs[i];
+    final harText = _wrapRawHistoryAsHar(spec.filePath, spec.name, appVersion);
+    final harBytes = utf8.encode(harText);
+    final safeName = spec.name.replaceAll(RegExp(r'[\\/:*?"<>|\s]+'), '_');
+    final entryFileName = '${(i + 1).toString().padLeft(2, '0')}_${safeName.isEmpty ? 'history' : safeName}.har';
+
+    archive.addFile(ArchiveFile(entryFileName, harBytes.length, harBytes));
+    manifest.add({
+      'file': entryFileName,
+      'name': spec.name,
+      'createTime': spec.createTime,
+    });
+  }
+
+  final manifestBytes = utf8.encode(jsonEncode({'version': 1, 'histories': manifest}));
+  archive.addFile(ArchiveFile('manifest.json', manifestBytes.length, manifestBytes));
+
+  final encoded = ZipEncoder().encode(archive, level: 1);
+  File(outZipPath).writeAsBytesSync(encoded, flush: true);
+}
+
+List<({String name, String rawLines, int count})> _extractZipHistoriesInIsolate(Uint8List bytes) {
+  final archive = ZipDecoder().decodeBytes(bytes);
+  final manifestMap = <String, Map<String, dynamic>>{};
+
+  for (final file in archive.files) {
+    if (file.isFile && file.name.toLowerCase() == 'manifest.json') {
+      try {
+        final decoded = jsonDecode(utf8.decode(file.content as List<int>));
+        final list = decoded['histories'] as List?;
+        if (list != null) {
+          for (final entry in list) {
+            if (entry is Map && entry['file'] != null) {
+              manifestMap[entry['file'].toString()] = Map<String, dynamic>.from(entry);
+            }
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  final results = <({String name, String rawLines, int count})>[];
+  for (final file in archive.files) {
+    if (!file.isFile || !file.name.toLowerCase().endsWith('.har')) continue;
+    final content = utf8.decode(file.content as List<int>);
+    final decoded = jsonDecode(content);
+    final log = decoded['log'] as Map?;
+    if (log == null) continue;
+
+    final meta = manifestMap[file.name];
+    String name = meta?['name']?.toString() ?? '';
+    if (name.trim().isEmpty) {
+      final pages = log['pages'] as List?;
+      if (pages?.isNotEmpty == true && pages!.first['title'] != null) {
+        name = pages.first['title'].toString();
+      }
+    }
+
+    final entries = (log['entries'] as List?) ?? const [];
+    final buf = StringBuffer();
+    for (final entry in entries) {
+      buf.write(jsonEncode(entry));
+      buf.write(',\n');
+    }
+    results.add((name: name, rawLines: buf.toString(), count: entries.length));
+  }
+  return results;
 }

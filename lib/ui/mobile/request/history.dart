@@ -21,6 +21,7 @@ import 'package:date_format/date_format.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:flutter_toastr/flutter_toastr.dart';
 import 'package:get/get.dart';
@@ -32,6 +33,7 @@ import 'package:proxypin/network/http/http_client.dart';
 import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/storage/histories.dart';
 import 'package:proxypin/ui/component/history_cache_time.dart';
+import 'package:proxypin/ui/component/model/search_model.dart';
 import 'package:proxypin/ui/component/multi_select_controller.dart';
 import 'package:proxypin/ui/component/selection_action_bar.dart';
 import 'package:proxypin/ui/component/utils.dart';
@@ -95,6 +97,14 @@ class _MobileHistoryState extends State<MobileHistory> {
   final MultiSelectController selectionController = MultiSelectController();
   bool _autoOpened = false;
 
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
+  int _searchToken = 0;
+  String _searchQuery = '';
+  bool _isSearching = false;
+  bool _isBusy = false;
+  Map<int, HistorySearchMatch> _searchMatches = {};
+
   @override
   void initState() {
     super.initState();
@@ -125,10 +135,61 @@ class _MobileHistoryState extends State<MobileHistory> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
     selectionController.selectedIds.removeListener(_selectionListener);
     selectionController.clear();
     storageInstance.then((storage) => storage.removeListener(_historyListener));
     super.dispose();
+  }
+
+  void _onSearchQueryChanged(String value, HistoryStorage storage) {
+    _searchDebounce?.cancel();
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) {
+      _searchToken++;
+      setState(() {
+        _searchQuery = '';
+        _isSearching = false;
+        _searchMatches = {};
+      });
+      return;
+    }
+
+    setState(() {
+      _searchQuery = trimmed;
+      _isSearching = true;
+    });
+
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      _runHistorySearch(trimmed, storage);
+    });
+  }
+
+  Future<void> _runHistorySearch(String query, HistoryStorage storage) async {
+    final token = ++_searchToken;
+    final matches = <int, HistorySearchMatch>{};
+    final histories = List<HistoryItem>.from(storage.histories);
+
+    for (int i = histories.length - 1; i >= 0; i--) {
+      if (token != _searchToken || !mounted) return;
+      final item = histories[i];
+      final match = await storage.searchHistory(item, query);
+      if (token != _searchToken || !mounted) return;
+      if (match != null) {
+        matches[item.stableId] = match;
+        setState(() {
+          _searchMatches = Map<int, HistorySearchMatch>.from(matches);
+        });
+      }
+    }
+
+    if (token == _searchToken && mounted) {
+      setState(() {
+        _searchMatches = matches;
+        _isSearching = false;
+      });
+    }
   }
 
   AppLocalizations get localizations => AppLocalizations.of(context)!;
@@ -169,24 +230,32 @@ class _MobileHistoryState extends State<MobileHistory> {
       return Obx(() {
         final selectionMode = selectionController.isSelectionMode;
         final histories = storage.histories;
+        final isFiltering = _searchQuery.isNotEmpty;
         //当前可见 id（最新在前），全选以可见项为准，不包含未保存会话 banner
-        final visibleIds = [
-          for (int i = histories.length - 1; i >= 0; i--) histories.elementAt(i).stableId.toString()
-        ];
+        final visibleIndices = <int>[];
+        for (int i = histories.length - 1; i >= 0; i--) {
+          final entry = histories.elementAt(i);
+          if (isFiltering && !_searchMatches.containsKey(entry.stableId)) {
+            continue;
+          }
+          visibleIndices.add(i);
+        }
+        final visibleIds = [for (final i in visibleIndices) histories.elementAt(i).stableId.toString()];
 
         List<Widget> children = [];
 
         if (widget.container.isNotEmpty == true &&
             !_sessionSaved &&
             widget.historyTask.history == null &&
-            !selectionMode) {
+            !selectionMode &&
+            !isFiltering) {
           //当前会话未保存，是否保存当前会话
           children.add(buildSaveSession(storage));
         }
 
-        for (int i = histories.length - 1; i >= 0; i--) {
+        for (final i in visibleIndices) {
           var entry = histories.elementAt(i);
-          children.add(buildItem(storage, i, entry));
+          children.add(buildItem(storage, i, entry, searchMatch: isFiltering ? _searchMatches[entry.stableId] : null));
         }
 
         return PopScope(
@@ -219,12 +288,16 @@ class _MobileHistoryState extends State<MobileHistory> {
                   if (selectionMode)
                     SelectionActionBar(
                         selectionController: selectionController,
+                        onExport: exportSelectedHistories,
                         onDelete: deleteSelectedHistories,
                         onSelectAll: () => selectionController.toggleSelectAll(visibleIds),
-                        visibleCount: () => visibleIds.length),
+                        visibleCount: () => visibleIds.length)
+                  else
+                    _buildSearchBar(storage),
+                  if (_isSearching || _isBusy) const LinearProgressIndicator(minHeight: 2),
                   Expanded(
                       child: children.isEmpty
-                          ? Center(child: Text(localizations.emptyData))
+                          ? Center(child: Text(_isSearching ? '${localizations.search}...' : localizations.emptyData))
                           : ListView.separated(
                               itemCount: children.length,
                               itemBuilder: (context, index) => children[index],
@@ -257,23 +330,95 @@ class _MobileHistoryState extends State<MobileHistory> {
         onTap: () {});
   }
 
-  //导入har
+  Widget _buildSearchBar(HistoryStorage storage) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      child: SizedBox(
+        height: 38,
+        child: TextField(
+          controller: _searchController,
+          textInputAction: TextInputAction.search,
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+          onChanged: (val) => _onSearchQueryChanged(val, storage),
+          style: const TextStyle(fontSize: 13.5),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: '${localizations.search} (URL / Body / Header / ${localizations.name})',
+            hintStyle: TextStyle(fontSize: 12.5, color: theme.hintColor),
+            prefixIcon: Icon(Icons.search, size: 18, color: _searchQuery.isNotEmpty ? theme.colorScheme.primary : null),
+            prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            suffixIcon: _searchController.text.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.clear, size: 16),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    onPressed: () {
+                      _searchController.clear();
+                      _onSearchQueryChanged('', storage);
+                    },
+                  ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: theme.dividerColor),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: BorderSide(color: theme.dividerColor.withValues(alpha: 0.6)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  //导入 har 或多条历史打包的 zip
   Future<void> import(HistoryStorage storage) async {
-    final file = await FilePicker.pickFile(type: FileType.any);
-    if (file == null) {
+    if (_isBusy) return;
+    final files = await FilePicker.pickFiles(type: FileType.any);
+    if (files.isEmpty || !mounted) {
       return;
     }
 
+    setState(() => _isBusy = true);
+
     try {
-      var historyItem = await storage.addHarFile(file.xFile);
+      final imported = <HistoryItem>[];
+      for (final file in files) {
+        final bytes = await file.readAsBytes();
+        final isZip = file.name.toLowerCase().endsWith('.zip') ||
+            (bytes.length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4B && bytes[2] == 0x03 && bytes[3] == 0x04);
+        if (isZip) {
+          imported.addAll(await storage.importArchiveBytes(bytes));
+        } else {
+          imported.add(await storage.addHarContent(utf8.decode(bytes)));
+        }
+      }
+
+      if (!mounted) return;
+      if (imported.isEmpty) {
+        FlutterToastr.show(localizations.emptyData, context);
+        return;
+      }
+
       setState(() {
-        toRequestsView(historyItem, storage);
-        FlutterToastr.show(localizations.importSuccess, context);
+        if (imported.length == 1) {
+          toRequestsView(imported.first, storage);
+          FlutterToastr.show(localizations.importSuccess, context);
+        } else {
+          FlutterToastr.show('${localizations.importSuccess} (${imported.length})', context);
+        }
       });
     } catch (e, t) {
       logger.e("导入失败", error: e, stackTrace: t);
       if (mounted) {
         FlutterToastr.show("${localizations.importFailed} $e", context);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isBusy = false);
       }
     }
   }
@@ -281,9 +426,10 @@ class _MobileHistoryState extends State<MobileHistory> {
   int selectIndex = -1;
 
   //构建历史记录
-  Widget buildItem(HistoryStorage storage, int index, HistoryItem item) {
+  Widget buildItem(HistoryStorage storage, int index, HistoryItem item, {HistorySearchMatch? searchMatch}) {
     final id = item.stableId.toString();
     final selectionMode = selectionController.isSelectionMode;
+    final theme = Theme.of(context);
 
     return GestureDetector(
         onLongPressStart: (detail) async {
@@ -346,21 +492,56 @@ class _MobileHistoryState extends State<MobileHistory> {
                   color: selectionController.contains(id) ? Theme.of(context).colorScheme.primary : null)
               : null,
           title: Text(item.name),
-          subtitle: Text(localizations.historySubtitle(item.requestLength, item.size)),
+          subtitle: searchMatch == null
+              ? Text(localizations.historySubtitle(item.requestLength, item.size))
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(localizations.historySubtitle(item.requestLength, item.size)),
+                    const SizedBox(height: 2),
+                    Row(children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          searchMatch.matchCount > 0
+                              ? '${searchMatch.matchCount} ${searchMatch.matchCount == 1 ? 'match' : 'matches'}${searchMatch.matchLocation != null ? ' · ${searchMatch.matchLocation}' : ''}'
+                              : 'Name match',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: theme.colorScheme.primary),
+                        ),
+                      ),
+                      if (searchMatch.sampleUrl != null && searchMatch.sampleUrl!.isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            searchMatch.sampleUrl!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 11, color: theme.hintColor),
+                          ),
+                        ),
+                      ],
+                    ]),
+                  ],
+                ),
           onTap: () {
             if (selectionMode) {
               selectionController.toggle(id);
               return;
             }
-            toRequestsView(item, storage);
+            toRequestsView(item, storage, initialSearchKeyword: _searchQuery.isNotEmpty ? _searchQuery : null);
           },
         ));
   }
 
-  void toRequestsView(HistoryItem item, HistoryStorage storage) {
+  void toRequestsView(HistoryItem item, HistoryStorage storage, {String? initialSearchKeyword}) {
     Navigator.of(context)
         .push(MaterialPageRoute(
-            builder: (BuildContext context) => HistoryRecord(history: item, proxyServer: widget.proxyServer)))
+            builder: (BuildContext context) => HistoryRecord(
+                history: item, proxyServer: widget.proxyServer, initialSearchKeyword: initialSearchKeyword)))
         .then((value) async {
       if (item != widget.historyTask.history && item.requests != null && item.requestLength != item.requests?.length) {
         await storage.flushRequests(item, item.requests!);
@@ -368,6 +549,102 @@ class _MobileHistoryState extends State<MobileHistory> {
       }
       Future.delayed(const Duration(seconds: 60), () => item.requests = null);
     });
+  }
+
+  //批量导出选中的历史记录（单条导出 .har，多条打包为 .zip 支持原样重新导入）
+  Future<void> exportSelectedHistories() async {
+    if (_isBusy) return;
+    final selectedIds = selectionController.selectedIds.map(int.parse).toSet();
+    if (selectedIds.isEmpty) {
+      return;
+    }
+
+    final storage = await storageInstance;
+    final targets = pickHistoriesByIds(storage.histories, selectedIds);
+    if (targets.isEmpty || !mounted) {
+      return;
+    }
+
+    final mode = await showModalBottomSheet<String>(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(12))),
+      builder: (ctx) {
+        return SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ListTile(
+              leading: const Icon(Icons.save_alt_outlined),
+              title: Text(localizations.save),
+              subtitle: Text(targets.length == 1 ? '${targets.first.name}.har' : '${targets.length} histories (.zip)'),
+              onTap: () => Navigator.pop(ctx, 'save'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.share_outlined),
+              title: Text(localizations.share),
+              subtitle: Text(targets.length == 1 ? '${targets.first.name}.har' : '${targets.length} histories (.zip)'),
+              onTap: () => Navigator.pop(ctx, 'share'),
+            ),
+          ]),
+        );
+      },
+    );
+
+    if (mode == null || !mounted) return;
+
+    setState(() => _isBusy = true);
+
+    File? tempFile;
+    try {
+      final tempDir = await getTemporaryDirectory();
+      late final String fileName;
+      late final String mimeType;
+
+      if (targets.length == 1) {
+        final item = targets.first;
+        fileName =
+            '${item.name.contains("ProxyPin") ? '' : 'ProxyPin_'}${item.name}.har'.replaceAll(RegExp(r'[\\/:*?"<>|\s]+'), '_');
+        mimeType = 'application/octet-stream';
+        tempFile = await storage.exportHistoryHarToFile(item, '${tempDir.path}${Platform.pathSeparator}$fileName');
+      } else {
+        final stamp = formatDate(DateTime.now(), [yyyy, '-', mm, '-', dd, '_', HH, '-', nn, '-', ss]);
+        fileName = 'ProxyPin_Histories_$stamp.zip';
+        mimeType = 'application/zip';
+        tempFile = await storage.exportHistoriesZipToFile(targets, '${tempDir.path}${Platform.pathSeparator}$fileName');
+      }
+
+      if (!mounted) return;
+      setState(() => _isBusy = false);
+
+      if (mode == 'save') {
+        final bytes = await tempFile.readAsBytes();
+        final savedPath = await FilePicker.saveFile(
+          dialogTitle: localizations.export,
+          fileName: fileName,
+          bytes: bytes,
+        );
+        if (savedPath != null && mounted) {
+          selectionController.clear();
+          FlutterToastr.show(localizations.exportSuccess, context);
+        }
+        try {
+          if (await tempFile.exists()) await tempFile.delete();
+        } catch (_) {}
+      } else {
+        final xFile = XFile(tempFile.path, mimeType: mimeType, name: fileName);
+        await SharePlus.instance.share(ShareParams(files: [xFile]));
+        if (mounted) {
+          selectionController.clear();
+        }
+      }
+    } catch (e, t) {
+      logger.e('批量导出历史记录失败', error: e, stackTrace: t);
+      if (mounted) {
+        FlutterToastr.show('${localizations.fail} $e', context);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isBusy = false);
+      }
+    }
   }
 
   //导出har
@@ -501,8 +778,9 @@ class _MobileHistoryState extends State<MobileHistory> {
 class HistoryRecord extends StatefulWidget {
   final HistoryItem history;
   final ProxyServer proxyServer;
+  final String? initialSearchKeyword;
 
-  const HistoryRecord({super.key, required this.history, required this.proxyServer});
+  const HistoryRecord({super.key, required this.history, required this.proxyServer, this.initialSearchKeyword});
 
   @override
   State<StatefulWidget> createState() {
@@ -518,9 +796,16 @@ class _HistoryRecordState extends State<HistoryRecord> {
 
   final MultiSelectController multiSelectController = MultiSelectController();
 
-  var searchEnabled = ValueNotifier(false);
+  late final ValueNotifier<bool> searchEnabled;
+  bool _initialSearchApplied = false;
 
   AppLocalizations get localizations => AppLocalizations.of(context)!;
+
+  @override
+  void initState() {
+    super.initState();
+    searchEnabled = ValueNotifier(widget.initialSearchKeyword?.trim().isNotEmpty == true);
+  }
 
   @override
   void dispose() {
@@ -542,7 +827,8 @@ class _HistoryRecordState extends State<HistoryRecord> {
                         ? MobileSearch(
                             key: searchStateKey,
                             onSearch: (val) => requestStateKey.currentState?.search(val),
-                            showSearch: true)
+                            showSearch: true,
+                            initialKeyword: widget.initialSearchKeyword)
                         : Text(localizations.historyRecordTitle(widget.history.requestLength, widget.history.name),
                             style: const TextStyle(fontSize: 16));
                   }),
@@ -586,12 +872,30 @@ class _HistoryRecordState extends State<HistoryRecord> {
         body: futureWidget(
           loading: true,
           HistoryStorage.instance.then((storage) => storage.getRequests(widget.history)),
-          (data) => RequestListWidget(
-            proxyServer: widget.proxyServer,
-            list: ListenableList(data),
-            key: requestStateKey,
-            selectionController: multiSelectController,
-          ),
+          (data) {
+            if (!_initialSearchApplied && widget.initialSearchKeyword?.trim().isNotEmpty == true) {
+              _initialSearchApplied = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                final model = SearchModel(widget.initialSearchKeyword!.trim());
+                model.searchOptions = {
+                  Option.url,
+                  Option.method,
+                  Option.responseContentType,
+                  Option.requestHeader,
+                  Option.requestBody,
+                  Option.responseHeader,
+                  Option.responseBody,
+                };
+                requestStateKey.currentState?.search(model);
+              });
+            }
+            return RequestListWidget(
+              proxyServer: widget.proxyServer,
+              list: ListenableList(data),
+              key: requestStateKey,
+              selectionController: multiSelectController,
+            );
+          },
         ));
   }
 
