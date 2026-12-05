@@ -33,8 +33,10 @@ class MobileRewriteReplace extends StatefulWidget {
   final RuleType ruleType;
   final List<RewriteItem>? items;
   final ScrollController? scrollController;
+  final ValueChanged<bool>? onBodyFocusChanged;
 
-  const MobileRewriteReplace({super.key, this.items, required this.ruleType, this.scrollController});
+  const MobileRewriteReplace(
+      {super.key, this.items, required this.ruleType, this.scrollController, this.onBodyFocusChanged});
 
   @override
   State<MobileRewriteReplace> createState() => RewriteReplaceState();
@@ -121,7 +123,10 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
   @override
   Widget build(BuildContext context) {
     if (ruleType == RuleType.redirect) {
-      return Padding(padding: const EdgeInsets.only(top: 10, bottom: 10), child: redirectEdit(items.first));
+      return Align(
+        alignment: Alignment.topCenter,
+        child: Padding(padding: const EdgeInsets.only(top: 10, bottom: 10), child: redirectEdit(items.first)),
+      );
     }
 
     if (ruleType == RuleType.responseReplace || ruleType == RuleType.requestReplace) {
@@ -149,6 +154,7 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
   //tabBar
   TabBar tabBar(List<String> tabs) {
     return TabBar(
+        onTap: (_) => FocusScope.of(context).unfocus(),
         labelPadding: const EdgeInsets.symmetric(horizontal: 0),
         tabs: tabs
             .map((label) => Tab(
@@ -169,7 +175,7 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
     var rewriteItem = items.firstWhere(
         (item) => item.type == RewriteType.replaceRequestBody || item.type == RewriteType.replaceResponseBody);
 
-    return ListView(physics: const ClampingScrollPhysics(), children: [
+    return Column(children: [
       Row(mainAxisAlignment: MainAxisAlignment.start, crossAxisAlignment: CrossAxisAlignment.center, children: [
         const SizedBox(width: 5),
         Text("${localizations.type}: "),
@@ -187,9 +193,12 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
                         child: Text(isCN ? e.label : e.name.toUpperCase(),
                             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500))))
                     .toList(),
-                onChanged: (val) => setState(() {
-                      rewriteItem.bodyType = val!;
-                    }))),
+                onChanged: (val) {
+                  FocusScope.of(context).unfocus();
+                  setState(() {
+                    rewriteItem.bodyType = val!;
+                  });
+                })),
         Expanded(
             child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
           IconButton(icon: Icon(Icons.search, size: 20), onPressed: () => findController.toggleActive()),
@@ -216,36 +225,43 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
                   }))
         ]))
       ]),
-      const SizedBox(height: 10),
-      if (rewriteItem.bodyType == ReplaceBodyType.file.name)
-        fileBodyEdit(rewriteItem)
-      else
-        Container(
-            height: MediaQuery.of(context).size.height * 0.5,
-            decoration: BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.primary, width: 0.5)),
-            child: Builder(builder: (context) {
-              // ensure we update rewriteItem when editor text changes; remove previous listener to avoid duplicates
-              if (_bodyListener != null) {
-                bodyTextController.removeListener(_bodyListener!);
-                _bodyListener = null;
-              }
-              _bodyListener = () {
-                rewriteItem.body = bodyTextController.text;
-              };
-              bodyTextController.addListener(_bodyListener!);
+      const SizedBox(height: 8),
+      Expanded(
+        child: rewriteItem.bodyType == ReplaceBodyType.file.name
+            ? SingleChildScrollView(child: fileBodyEdit(rewriteItem))
+            : Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onFocusChange: widget.onBodyFocusChanged,
+                child: Container(
+                    decoration:
+                        BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.primary, width: 0.5)),
+                    child: Builder(builder: (context) {
+                      // ensure we update rewriteItem when editor text changes; remove previous listener to avoid duplicates
+                      if (_bodyListener != null) {
+                        bodyTextController.removeListener(_bodyListener!);
+                        _bodyListener = null;
+                      }
+                      _bodyListener = () {
+                        rewriteItem.body = bodyTextController.text;
+                      };
+                      bodyTextController.addListener(_bodyListener!);
 
-              return CodeForge(
-                controller: bodyTextController,
-                findController: findController,
-                lineWrap: true,
-                language: isJsonText() ? langJson : null,
-                enableGuideLines: false,
-                selectionStyle: CodeSelectionStyle(cursorColor: Theme.of(context).colorScheme.primary),
-                editorTheme: Theme.brightnessOf(context) == Brightness.dark ? atomOneDarkTheme : atomOneLightTheme,
-                textStyle: const TextStyle(fontSize: 14),
-                finderBuilder: (c, controller) => FindPanelView(controller: controller),
-              );
-            }))
+                      return CodeForge(
+                        controller: bodyTextController,
+                        findController: findController,
+                        lineWrap: true,
+                        language: isJsonText() ? langJson : null,
+                        enableGuideLines: false,
+                        selectionStyle: CodeSelectionStyle(cursorColor: Theme.of(context).colorScheme.primary),
+                        editorTheme:
+                            Theme.brightnessOf(context) == Brightness.dark ? atomOneDarkTheme : atomOneLightTheme,
+                        textStyle: const TextStyle(fontSize: 14),
+                        finderBuilder: (c, controller) => FindPanelView(controller: controller),
+                      );
+                    })),
+              ),
+      ),
     ]);
   }
 
