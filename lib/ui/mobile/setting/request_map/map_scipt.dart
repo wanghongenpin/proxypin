@@ -1,13 +1,12 @@
-import 'package:code_forge/code_forge.dart';
 import 'package:flutter/material.dart';
-import 'package:re_highlight/styles/monokai-sublime.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
-import 'package:re_highlight/languages/javascript.dart';
+import 'package:proxypin/ui/mobile/widgets/smart_body_field.dart';
 
 class MobileMapScript extends StatefulWidget {
   final String? script;
+  final ValueChanged<bool>? onBodyFocusChanged;
 
-  const MobileMapScript({super.key, this.script});
+  const MobileMapScript({super.key, this.script, this.onBodyFocusChanged});
 
   @override
   State<MobileMapScript> createState() => MobileMapScriptState();
@@ -30,18 +29,16 @@ async function onRequest(context, request) {
   return response;
 }
   """;
-  late CodeForgeController script;
+  late SmartSyntaxController script;
 
   AppLocalizations get localizations => AppLocalizations.of(context)!;
 
-  String getScriptCode() {
-    return script.text;
-  }
+  String getScriptCode() => script.text;
 
   @override
   void initState() {
     super.initState();
-    script = CodeForgeController()..text = widget.script ?? template;
+    script = SmartSyntaxController(text: widget.script ?? template, language: SmartBodyType.javascript);
   }
 
   @override
@@ -52,16 +49,11 @@ async function onRequest(context, request) {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 380,
-      child: CodeForge(
-        controller: script,
-        language: langJavascript,
-        editorTheme: monokaiSublimeTheme,
-        enableGuideLines: false,
-        autoFocus: true,
-        textStyle: const TextStyle(fontSize: 13),
-      ),
+    return SmartBodyField(
+      controller: script,
+      bodyType: SmartBodyType.javascript,
+      showTypeSelector: false,
+      onFocusChanged: widget.onBodyFocusChanged,
     );
   }
 }

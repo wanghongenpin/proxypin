@@ -14,21 +14,15 @@
  * limitations under the License.
  */
 
-import 'package:code_forge/code_forge/code_area.dart';
-import 'package:code_forge/code_forge/controller.dart';
-import 'package:code_forge/code_forge/find_controller.dart';
-import 'package:code_forge/code_forge/styling.dart';
 import 'package:flutter/material.dart';
-import 'package:re_highlight/styles/atom-one-dark.dart';
-import 'package:re_highlight/styles/atom-one-light.dart';
 import 'package:flutter_toastr/flutter_toastr.dart';
 import 'package:get/get.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/network/components/manager/rewrite_rule.dart';
 import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/ui/component/widgets.dart';
+import 'package:proxypin/ui/mobile/widgets/smart_body_field.dart';
 import 'package:proxypin/utils/lang.dart';
-import 'package:re_highlight/languages/json.dart';
 
 class MobileRewriteUpdate extends StatefulWidget {
   final RuleType ruleType;
@@ -123,8 +117,7 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
 
   var keyController = TextEditingController();
   var valueController = TextEditingController();
-  final CodeForgeController _codeDataController = CodeForgeController();
-  late FindController _findController;
+  final SmartSyntaxController _codeDataController = SmartSyntaxController();
 
   bool jsonFormatted = false;
   bool useRegex = true;
@@ -141,19 +134,9 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
     keyController.text = rewriteItem.key ?? '';
     valueController.text = rewriteItem.value ?? '';
 
-    _findController = FindController(_codeDataController);
-    _findController.isRegex = useRegex;
-
     initTestData();
     keyController.addListener(onInputChangeMatch);
-
-    var textVersion = _codeDataController.contentVersion;
-    _codeDataController.addListener(() {
-      if (textVersion != _codeDataController.contentVersion) {
-        textVersion = _codeDataController.contentVersion;
-        onInputChangeMatch();
-      }
-    });
+    _codeDataController.addListener(onInputChangeMatch);
   }
 
   @override
@@ -161,7 +144,6 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
     keyController.dispose();
     valueController.dispose();
     _codeDataController.dispose();
-    _findController.dispose();
     super.dispose();
   }
 
@@ -241,7 +223,6 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
                       ? InkWell(
                           onTap: () {
                             setState(() => useRegex = !useRegex);
-                            _findController.isRegex = useRegex;
                             onInputChangeMatch();
                           },
                           child: Tooltip(
@@ -259,42 +240,25 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
                       : null),
               const SizedBox(height: 15),
               textField(isUpdate ? i18n.replace : i18n.value, valueTips, controller: valueController),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Row(children: [
-                Align(
-                    alignment: Alignment.centerLeft, child: Text(i18n.testData, style: const TextStyle(fontSize: 14))),
-                const SizedBox(width: 10),
-                Obx(() => isMatch.value
-                    ? SizedBox()
-                    : Text(i18n.noChangesDetected, style: TextStyle(color: Colors.red, fontSize: 14))),
-                Expanded(child: SizedBox()),
-                IconButton(
-                  tooltip: 'JSON Format',
-                  icon: Icon(Icons.data_object,
-                      size: 20, color: jsonFormatted ? Theme.of(context).colorScheme.primary : null),
-                  onPressed: () {
-                    setState(() {
-                      jsonFormatted = !jsonFormatted;
-                      _codeDataController.text = jsonFormatted
-                          ? JSON.pretty(_codeDataController.text)
-                          : JSON.compact(_codeDataController.text);
-                    });
-                  },
-                ),
-                const SizedBox(width: 3),
+                Text(i18n.testData, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                const SizedBox(width: 8),
+                Obx(() => Text(
+                      isMatch.value ? '' : i18n.noChangesDetected,
+                      style: const TextStyle(color: Colors.red, fontSize: 13),
+                    )),
               ]),
-              const SizedBox(height: 5),
-              Container(
-                  height: MediaQuery.of(context).size.height * 0.45,
-                  decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor)),
-                  child: CodeForge(
-                    controller: _codeDataController,
-                    language: isJsonText() ? langJson : null,
-                    selectionStyle: CodeSelectionStyle(cursorColor: Theme.of(context).colorScheme.primary),
-                    editorTheme: Theme.brightnessOf(context) == Brightness.dark ? atomOneDarkTheme : atomOneLightTheme,
-                    enableGuideLines: false,
-                    textStyle: const TextStyle(fontSize: 14),
-                  )),
+              const SizedBox(height: 6),
+              SizedBox(
+                height: MediaQuery.of(context).size.height * 0.46,
+                child: SmartBodyField(
+                  controller: _codeDataController,
+                  showTypeSelector: false,
+                  bodyType: isJsonText() ? SmartBodyType.json : SmartBodyType.text,
+                  allowedTypes: const [SmartBodyType.json, SmartBodyType.text, SmartBodyType.xml],
+                ),
+              ),
             ])));
   }
 
@@ -306,8 +270,6 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
   }
 
   void initTestData() {
-    // dataController.splitPattern = null;
-    _findController.caseSensitive = rewriteType != RewriteType.updateHeader && rewriteType != RewriteType.removeHeader;
     bool isRemove = [RewriteType.removeHeader, RewriteType.removeQueryParam].contains(rewriteType);
 
     valueController.removeListener(onInputChangeMatch);
@@ -373,8 +335,9 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
         key = '$key${valueController.text}';
       }
 
-      _findController.find(key);
-      isMatch.value = _findController.matchCount > 0;
+      final caseSensitive = rewriteType != RewriteType.updateHeader && rewriteType != RewriteType.removeHeader;
+      _codeDataController.setSearch(key, isRegex: useRegex, caseSensitive: caseSensitive);
+      isMatch.value = key.isEmpty || _codeDataController.countMatches() > 0;
     });
   }
 

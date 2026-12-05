@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright 2023 Hongen Wang All rights reserved.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -19,18 +19,16 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:code_forge/code_forge.dart';
 import 'package:http/http.dart' as http;
 import 'package:get/get.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
-import 'package:re_highlight/styles/monokai-sublime.dart';
 import 'package:flutter_toastr/flutter_toastr.dart';
-import 'package:re_highlight/languages/javascript.dart';
 import 'package:proxypin/network/components/manager/script_manager.dart';
 import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/component/widgets.dart';
 import 'package:proxypin/ui/mobile/widgets/floating_window.dart';
+import 'package:proxypin/ui/mobile/widgets/smart_body_field.dart';
 import 'package:proxypin/utils/lang.dart';
 import 'package:proxypin/utils/platform.dart';
 import 'package:share_plus/share_plus.dart';
@@ -401,7 +399,7 @@ class ScriptEdit extends StatefulWidget {
 }
 
 class _ScriptEditState extends State<ScriptEdit> {
-  late CodeForgeController script;
+  late SmartSyntaxController script;
   late TextEditingController nameController;
   late List<TextEditingController> urlControllers;
   late TextEditingController remoteUrlController;
@@ -420,7 +418,10 @@ class _ScriptEditState extends State<ScriptEdit> {
             : (widget.url != null && widget.url!.isNotEmpty ? [widget.url!] : <String>[]));
     urlControllers =
         urls.isNotEmpty ? urls.map((u) => TextEditingController(text: u)).toList() : [TextEditingController()];
-    script = CodeForgeController()..text = widget.script ?? (_useRemote ? '' : ScriptManager.template);
+    script = SmartSyntaxController(
+      text: widget.script ?? (_useRemote ? '' : ScriptManager.template),
+      language: SmartBodyType.javascript,
+    );
     nameController = TextEditingController(text: widget.scriptItem?.name ?? widget.title ?? '');
     remoteUrlController = TextEditingController(text: widget.scriptItem?.remoteUrl ?? '');
   }
@@ -744,35 +745,27 @@ class _ScriptEditState extends State<ScriptEdit> {
                                             setState(() {});
                                           }))
                           ]),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: Colors.grey.shade900,
-                                border: Border.all(color: Colors.grey.withValues(alpha: 0.2)),
-                              ),
-                              child: Stack(
-                                children: [
-                                  SizedBox(
-                                      height: 360,
-                                      child: CodeForge(
-                                        controller: script,
-                                        language: langJavascript,
-                                        editorTheme: monokaiSublimeTheme,
-                                        readOnly: _useRemote,
-                                        enableGuideLines: false,
-                                        textStyle: const TextStyle(fontSize: 13, color: Colors.white),
-                                      )),
-                                  if (_useRemote && script.text.trim().isEmpty)
-                                    Positioned.fill(
-                                      child: Center(
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                          decoration: BoxDecoration(
-                                            color: Colors.black.withValues(alpha: 0.28),
-                                            borderRadius: BorderRadius.circular(8),
-                                          ),
-                                          child: RichText(
+                          SizedBox(
+                            height: 380,
+                            child: Stack(
+                              children: [
+                                SmartBodyField(
+                                  controller: script,
+                                  bodyType: SmartBodyType.javascript,
+                                  showTypeSelector: false,
+                                  readOnly: _useRemote,
+                                ),
+                                if (_useRemote && script.text.trim().isEmpty)
+                                  Positioned.fill(
+                                    top: 40,
+                                    child: Center(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withValues(alpha: 0.28),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: RichText(
                                             text: TextSpan(
                                               style: const TextStyle(fontSize: 12, color: Colors.white70),
                                               children: [
@@ -796,7 +789,6 @@ class _ScriptEditState extends State<ScriptEdit> {
                                 ],
                               ),
                             ),
-                          ),
                         ]))),
               ],
             )));
