@@ -37,6 +37,25 @@ import 'h2/frame.dart';
 import 'h2/setting.dart';
 
 class HttpClients {
+  static final Set<int> _internalProxyPorts = <int>{};
+
+  static bool _isLoopbackHost(String host) {
+    return host == '127.0.0.1' || host == '::1' || host == '[::1]' || host.toLowerCase() == 'localhost';
+  }
+
+  /// Returns true if [channel] is a loopback client connection initiated by [HttpClients]
+  /// (such as Request Editor, Repeat, or Custom Repeat).
+  static bool isInternalProxyChannel(Channel? channel) {
+    if (channel == null) return false;
+    return channel.remoteSocketAddress.address.isLoopback &&
+        _internalProxyPorts.contains(channel.remoteSocketAddress.port);
+  }
+
+  static void _releaseInternalProxyPort(int? localPort) {
+    if (localPort == null) return;
+    Future.delayed(const Duration(seconds: 2), () => _internalProxyPorts.remove(localPort));
+  }
+
   static Future<Channel> startConnect(HostAndPort hostAndPort, {Duration timeout = const Duration(seconds: 3)}) {
     String host = hostAndPort.host;
     //说明支持ipv6
@@ -65,20 +84,30 @@ class HttpClients {
 
     HostAndPort connectHost = proxyInfo == null ? hostAndPort : HostAndPort.host(proxyInfo.host, proxyInfo.port!);
     var channel = await client.connect(connectHost, channelContext);
-
-    if (proxyInfo != null) {
-      await connectRequest(channelContext, hostAndPort, channel, proxyInfo: proxyInfo);
+    final int? internalPort = _isLoopbackHost(connectHost.host) ? channel.socket.port : null;
+    if (internalPort != null) {
+      _internalProxyPorts.add(internalPort);
     }
 
-    if (hostAndPort.isSsl()) {
-      await channel.startSecureSocket(channelContext,
-          host: hostAndPort.host, supportedProtocols: request.protocolVersion == "HTTP/2" ? ["h2", "http/1.1"] : null);
-      if (channelContext.serverChannel?.selectedProtocol == "h2") {
-        await Http2ClientHandler(handler).listen(channel, channelContext);
-      } else {
-        request.protocolVersion = "HTTP/1.1";
-        channel.dispatcher.listen(channel, channelContext);
+    try {
+      if (proxyInfo != null) {
+        await connectRequest(channelContext, hostAndPort, channel, proxyInfo: proxyInfo);
       }
+
+      if (hostAndPort.isSsl()) {
+        await channel.startSecureSocket(channelContext,
+            host: hostAndPort.host, supportedProtocols: request.protocolVersion == "HTTP/2" ? ["h2", "http/1.1"] : null);
+        if (channelContext.serverChannel?.selectedProtocol == "h2") {
+          await Http2ClientHandler(handler).listen(channel, channelContext);
+        } else {
+          request.protocolVersion = "HTTP/1.1";
+          channel.dispatcher.listen(channel, channelContext);
+        }
+      }
+    } catch (_) {
+      channel.close();
+      _releaseInternalProxyPort(internalPort);
+      rethrow;
     }
 
     logger.d(
@@ -167,20 +196,30 @@ class HttpClients {
 
     Channel channel =
         await proxyConnect(request, proxyInfo: proxyInfo, request.hostAndPort!, httpResponseHandler, channelContext);
+    final int? internalPort = _internalProxyPorts.contains(channel.socket.port) ? channel.socket.port : null;
 
-    if (!request.uri.startsWith("/")) {
-      Uri? uri = request.requestUri;
-      // 裸域名（如 https://example.com）的 uri.path 为空，需要补一个 "/"，
-      final path = uri!.path.isEmpty ? '/' : uri.path;
-      request = request.copy(uri: '$path${uri.hasQuery ? '?${uri.query}' : ''}');
-    }
+    try {
+      if (!request.uri.startsWith("/")) {
+        Uri? uri = request.requestUri;
+        // 裸域名（如 https://example.com）的 uri.path 为空，需要补一个 "/"，
+        final path = uri!.path.isEmpty ? '/' : uri.path;
+        request = request.copy(uri: '$path${uri.hasQuery ? '?${uri.query}' : ''}');
+      }
 
-    if (channel.selectedProtocol == 'h2') {
-      request.headers.remove(HttpHeaders.HOST);
-      request.streamId = 1;
+      if (channel.selectedProtocol == 'h2') {
+        request.headers.remove(HttpHeaders.HOST);
+        request.streamId = 1;
+      }
+      await channel.write(channelContext, request);
+    } catch (_) {
+      channel.close();
+      _releaseInternalProxyPort(internalPort);
+      rethrow;
     }
-    await channel.write(channelContext, request);
-    return httpResponseHandler.getResponse(timeout).whenComplete(() => channel.close());
+    return httpResponseHandler.getResponse(timeout).whenComplete(() {
+      channel.close();
+      _releaseInternalProxyPort(internalPort);
+    });
   }
 }
 

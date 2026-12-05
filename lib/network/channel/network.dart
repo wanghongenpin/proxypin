@@ -26,6 +26,7 @@ import 'package:proxypin/network/channel/channel_dispatcher.dart';
 import 'package:proxypin/network/components/host_filter.dart';
 import 'package:proxypin/network/components/manager/client_cert_manager.dart';
 import 'package:proxypin/network/handle/relay_handle.dart';
+import 'package:proxypin/network/http/http_client.dart';
 import 'package:proxypin/network/mqtt/protocol_sniffer.dart';
 import 'package:proxypin/network/socks/socks5.dart';
 import 'package:proxypin/network/util/attribute_keys.dart';
@@ -110,10 +111,10 @@ class Server extends Network {
     return serverSocket;
   }
 
-  /// 关闭当前所有已建立的客户端连接，但保持 ServerSocket 监听以便随时快速恢复抓包。
+  /// 关闭当前所有已建立的外部/抓包连接，保留内部重放连接并保持 ServerSocket 监听。
   void closeConnections() {
     for (var channel in List.of(_connections)) {
-      if (channel.isClosed) continue;
+      if (channel.isClosed || HttpClients.isInternalProxyChannel(channel)) continue;
       try {
         logger.d('Closing socket: ${channel.remoteSocketAddress.host}:${channel.remoteSocketAddress.port}');
         channel.close();
@@ -121,7 +122,7 @@ class Server extends Network {
         logger.e('Error closing socket: $e');
       }
     }
-    _connections.clear();
+    _connections.removeWhere((channel) => channel.isClosed || !HttpClients.isInternalProxyChannel(channel));
   }
 
   Future<ServerSocket> stop() async {

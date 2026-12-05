@@ -100,9 +100,11 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
 
   bool get _isCaptureActive => Vpn.isVpnStarted || SocketLaunch.startStatus.value.get() == true;
 
+  bool _shouldRecordTraffic(Channel? channel) => _isCaptureActive || HttpClients.isInternalProxyChannel(channel);
+
   @override
   void onRequest(Channel channel, HttpRequest request) {
-    if (!_isCaptureActive) return;
+    if (!_shouldRecordTraffic(channel)) return;
     MobileApp.requestStateKey.currentState!.add(channel, request);
     PictureInPicture.addData(request.requestUrl);
 
@@ -114,14 +116,14 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
 
   @override
   void onResponse(ChannelContext channelContext, HttpResponse response) {
-    if (!_isCaptureActive) return;
+    if (!_shouldRecordTraffic(channelContext.clientChannel)) return;
     MobileApp.requestStateKey.currentState!.addResponse(channelContext, response);
     NetworkTabController.current?.updateResponse(response);
   }
 
   @override
   void onMessage(Channel channel, HttpMessage message, WebSocketFrame frame) {
-    if (!_isCaptureActive) return;
+    if (!_shouldRecordTraffic(channel)) return;
     var panel = NetworkTabController.current;
     if (panel?.request.get() == message || panel?.response.get() == message) {
       panel?.changeState();
