@@ -51,6 +51,7 @@ class _PreferenceState extends State<Preference> {
   @override
   Widget build(BuildContext context) {
     AppLocalizations localizations = AppLocalizations.of(context)!;
+    final isCN = Localizations.localeOf(context).languageCode == 'zh';
     final borderColor = Theme.of(context).dividerColor.withValues(alpha: 0.13);
     final dividerColor = Theme.of(context).dividerColor.withValues(alpha: 0.22);
 
@@ -140,6 +141,29 @@ class _PreferenceState extends State<Preference> {
                         appConfiguration.clearConfirm = value;
                         appConfiguration.flushConfig();
                       })),
+              Divider(height: 0, thickness: 0.3, color: dividerColor),
+              ListTile(
+                  title: Text(isCN ? '时间格式' : 'Time Format'),
+                  subtitle: Text(
+                      isCN ? '请求列表时间显示格式 (12小时 / 24小时)' : 'Request timestamp display (12h / 24h)',
+                      style: const TextStyle(fontSize: 12)),
+                  trailing: SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    style: const ButtonStyle(
+                      visualDensity: VisualDensity(horizontal: -2, vertical: -2),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    segments: const [
+                      ButtonSegment<bool>(value: false, label: Text('24h', style: TextStyle(fontSize: 12))),
+                      ButtonSegment<bool>(value: true, label: Text('12h', style: TextStyle(fontSize: 12))),
+                    ],
+                    selected: {appConfiguration.use12HourFormat},
+                    onSelectionChanged: (selected) {
+                      setState(() {
+                        appConfiguration.use12HourFormat = selected.first;
+                      });
+                    },
+                  )),
             ]),
             const SizedBox(height: 12),
             section([

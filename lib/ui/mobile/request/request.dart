@@ -15,7 +15,6 @@
  */
 import 'dart:io';
 
-import 'package:date_format/date_format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
@@ -35,6 +34,7 @@ import 'package:proxypin/ui/component/widgets.dart';
 import 'package:proxypin/ui/configuration.dart';
 import 'package:proxypin/ui/content/panel.dart';
 import 'package:proxypin/ui/desktop/request/request.dart';
+import 'package:proxypin/ui/mobile/request/compact_request_tile.dart';
 import 'package:proxypin/ui/mobile/request/repeat.dart';
 import 'package:proxypin/utils/replay_task.dart';
 import 'package:proxypin/ui/mobile/request/request_editor.dart';
@@ -136,68 +136,42 @@ class RequestRowState extends State<RequestRow> {
   @override
   Widget build(BuildContext context) {
     String url = widget.displayDomain ? request.requestUrl : request.path;
-    var operationName = request.graphqlOperationName;
-    var title = request.protocolVersion == 'MQTT' ? 'MQTT $url' : Strings.autoLineString('${request.method.name} $url');
+    final keywordHighlight = highlightColor ??= KeywordHighlights.getHighlightColor(url);
+    final isRead = autoReadRequests.contains(request.requestId);
 
-    var time = formatDate(request.requestTime, [HH, ':', nn, ':', ss]);
-    var contentType = response?.contentType.name.toUpperCase() ?? '';
-    var packagesSize = getPackagesSize(request, response);
+    return CompactRequestTile(
+      index: widget.index,
+      request: request,
+      response: response,
+      displayDomain: widget.displayDomain,
+      selected: selected,
+      isSelectionMode: widget.selectionController.isSelectionMode,
+      isChecked: widget.selectionController.contains(request.requestId),
+      isRead: isRead,
+      highlightColor: keywordHighlight,
+      imageCache: imageCache,
+      onLongPressStart: menu,
+      onTap: () {
+        if (widget.selectionController.isSelectionMode) {
+          widget.selectionController.toggle(request.requestId);
+          return;
+        }
 
-    var subTitle = request.protocolVersion == 'MQTT'
-        ? '$time - ${request.messages.length} packets'
-        : '$time - [${response?.status.code ?? ''}] $contentType $packagesSize ${response?.costTime() ?? ''}';
+        if (AppConfiguration.current?.autoReadEnabled == true) {
+          if (markAutoRead(request.requestId)) {
+            setState(() {});
+          }
+        }
 
-    var highlightColor = color(url);
-
-    return GestureDetector(
-        onLongPressStart: menu,
-        child: ListTile(
-          visualDensity: const VisualDensity(vertical: -4),
-          minLeadingWidth: 5,
-          selected: selected ||
-              (widget.selectionController.isSelectionMode && widget.selectionController.contains(request.requestId)),
-          textColor: highlightColor,
-          selectedColor: highlightColor,
-          leading: rowLeading(),
-          title: Text.rich(
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              TextSpan(style: const TextStyle(fontSize: 14), children: [
-                TextSpan(text: title.fixAutoLines()),
-                if (operationName != null) graphqlOperationSpan(request, fontSize: 14, fixAutoLines: true)!,
-              ])),
-          subtitle: Text.rich(
-              maxLines: 1,
-              TextSpan(children: [
-                TextSpan(text: '#${widget.index} ', style: const TextStyle(fontSize: 11, color: Colors.teal)),
-                TextSpan(text: subTitle, style: const TextStyle(fontSize: 11, color: Colors.grey)),
-              ])),
-          trailing: request.protocolVersion == 'MQTT'
-              ? const Icon(Icons.hub_outlined, color: Colors.teal)
-              : getIcon(response, color: highlightColor),
-          contentPadding:
-              Platform.isIOS ? const EdgeInsets.symmetric(horizontal: 8) : const EdgeInsets.only(left: 3, right: 5),
-          onTap: () {
-            if (widget.selectionController.isSelectionMode) {
-              widget.selectionController.toggle(request.requestId);
-              return;
-            }
-
-            if (AppConfiguration.current?.autoReadEnabled == true) {
-              if (markAutoRead(request.requestId)) {
-                setState(() {});
-              }
-            }
-
-            Navigator.of(getContext()).push(MaterialPageRoute(builder: (context) {
-              return NetworkTabController(
-                  proxyServer: widget.proxyServer,
-                  httpRequest: request,
-                  httpResponse: response,
-                  title: mobileDetailTitle(context, request));
-            }));
-          },
-        ));
+        Navigator.of(getContext()).push(MaterialPageRoute(builder: (context) {
+          return NetworkTabController(
+              proxyServer: widget.proxyServer,
+              httpRequest: request,
+              httpResponse: response,
+              title: mobileDetailTitle(context, request));
+        }));
+      },
+    );
   }
 
   Widget? rowLeading() {
