@@ -64,7 +64,9 @@ class SearchConditionsState extends State<SearchConditions> {
   @override
   void initState() {
     super.initState();
+    // Method and content type are quick-search defaults, not selectable scopes here.
     searchModel = widget.searchModel.clone();
+    searchModel.searchOptions.removeAll({Option.method, Option.responseContentType});
   }
 
   void _close() {
@@ -230,7 +232,7 @@ class SearchConditionsState extends State<SearchConditions> {
               ),
               TextButton(
                 onPressed: () {
-                  widget.onSearch?.call(SearchModel());
+                  widget.onSearch?.call(SearchModel.quick());
                   _close();
                 },
                 child: Text(localizations.clearSearch, style: const TextStyle(fontSize: 14)),

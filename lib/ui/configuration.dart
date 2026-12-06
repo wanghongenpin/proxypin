@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:proxypin/mcp/mcp_listen_options.dart';
 import 'package:proxypin/network/util/logger.dart';
+import 'package:proxypin/ui/component/model/search_model.dart';
 import 'package:proxypin/utils/platform.dart';
 
 /// @author wanghongen
@@ -69,6 +70,15 @@ class AppConfiguration {
   static const String version = "1.4.1";
 
   ValueNotifier<bool> globalChange = ValueNotifier(false);
+
+  Map<String, dynamic>? _trafficSearch;
+
+  SearchModel? get trafficSearch => _trafficSearch == null ? null : SearchModel.fromSearchPreferences(_trafficSearch!);
+
+  Future<void> saveTrafficSearch(SearchModel model) {
+    _trafficSearch = model.toSearchPreferences();
+    return flushConfig();
+  }
 
   ThemeModel _theme = ThemeModel();
   Locale? _language;
@@ -136,7 +146,12 @@ class AppConfiguration {
 
   final ValueNotifier<List<String>> toolbarPins = ValueNotifier(defaultToolbarPins);
 
-  AppConfiguration._();
+  final File? _configFile;
+
+  AppConfiguration._() : _configFile = null;
+
+  @visibleForTesting
+  AppConfiguration.forFile(File file) : _configFile = file;
 
   /// 单例
   static AppConfiguration? _instance;
@@ -208,6 +223,7 @@ class AppConfiguration {
   }
 
   Future<File> get _path async {
+    if (_configFile != null) return _configFile;
     if (Platforms.isDesktop()) {
       var userHome = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
       return File('$userHome${Platform.pathSeparator}.proxypin${Platform.pathSeparator}ui_config.json');
@@ -237,6 +253,8 @@ class AppConfiguration {
 
     try {
       Map<String, dynamic> config = jsonDecode(json);
+      final search = config['trafficSearch'];
+      _trafficSearch = search is Map<String, dynamic> ? search : null;
       var mode =
           ThemeMode.values.firstWhere((element) => element.name == config['mode'], orElse: () => ThemeMode.system);
       _theme =
@@ -284,26 +302,32 @@ class AppConfiguration {
   }
 
   /// 是否正在写入
-  bool _isWriting = false;
+  Future<void>? _writing;
+  bool _writePending = false;
 
   /// 刷新配置文件
-  Future<void> flushConfig() async {
-    if (_isWriting) return;
-    _isWriting = true;
+  Future<void> flushConfig() {
+    _writePending = true;
+    return _writing ??= _writeConfig();
+  }
 
-    var file = await _path;
-    var exists = await file.exists();
-    if (!exists) {
-      file = await file.create(recursive: true);
+  Future<void> _writeConfig() async {
+    try {
+      final file = await _path;
+      if (!await file.exists()) await file.create(recursive: true);
+      // A search edit or clear can arrive while another preference is being written.
+      while (_writePending) {
+        _writePending = false;
+        await file.writeAsString(jsonEncode(toJson()));
+      }
+    } finally {
+      _writing = null;
     }
-
-    var json = jsonEncode(toJson());
-    await file.writeAsString(json);
-    _isWriting = false;
   }
 
   Map<String, dynamic> toJson() {
     return {
+      if (_trafficSearch != null) 'trafficSearch': _trafficSearch,
       'mode': _theme.mode.name,
       'themeColor': _theme.color,
       'useMaterial3': _theme.useMaterial3,
