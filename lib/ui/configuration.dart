@@ -57,10 +57,10 @@ class ThemeModel {
   ThemeModel({this.mode = ThemeMode.system, this.useMaterial3 = true, this.useAmoled = false});
 
   ThemeModel copy({ThemeMode? mode, bool? useMaterial3, bool? useAmoled}) => ThemeModel(
-        mode: mode ?? this.mode,
-        useMaterial3: useMaterial3 ?? this.useMaterial3,
-        useAmoled: useAmoled ?? this.useAmoled,
-      );
+    mode: mode ?? this.mode,
+    useMaterial3: useMaterial3 ?? this.useMaterial3,
+    useAmoled: useAmoled ?? this.useAmoled,
+  );
 
   Color get themeColor => ColorMapping.colors[color] ?? Colors.blue;
 }
@@ -249,10 +249,15 @@ class AppConfiguration {
 
     try {
       Map<String, dynamic> config = jsonDecode(json);
-      var mode =
-          ThemeMode.values.firstWhere((element) => element.name == config['mode'], orElse: () => ThemeMode.system);
-      _theme =
-          ThemeModel(mode: mode, useMaterial3: config['useMaterial3'] ?? true, useAmoled: config['useAmoled'] ?? false);
+      var mode = ThemeMode.values.firstWhere(
+        (element) => element.name == config['mode'],
+        orElse: () => ThemeMode.system,
+      );
+      _theme = ThemeModel(
+        mode: mode,
+        useMaterial3: config['useMaterial3'] ?? true,
+        useAmoled: config['useAmoled'] ?? false,
+      );
       _theme.color = config['themeColor'] ?? "Blue";
 
       upgradeNoticeV41 = config['upgradeNoticeV41'] ?? true;
@@ -268,8 +273,9 @@ class AppConfiguration {
       clearConfirm = config['clearConfirm'] ?? false;
       _use12HourFormat = config['use12HourFormat'] ?? false;
 
-      windowSize =
-          config['windowSize'] == null ? null : Size(config['windowSize']['width'], config['windowSize']['height']);
+      windowSize = config['windowSize'] == null
+          ? null
+          : Size(config['windowSize']['width'], config['windowSize']['height']);
       windowPosition = config['windowPosition'] == null
           ? null
           : Offset(config['windowPosition']['dx'], config['windowPosition']['dy']);

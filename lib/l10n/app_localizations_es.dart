@@ -1494,4 +1494,16 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get filtered => 'Filtered';
+
+  @override
+  String get timeFormat => 'Formato de hora';
+
+  @override
+  String get timeFormatSubtitle => 'Mostrar hora de las solicitudes (12h / 24h)';
+
+  @override
+  String get timeFormat24 => '24h';
+
+  @override
+  String get timeFormat12 => '12h';
 }

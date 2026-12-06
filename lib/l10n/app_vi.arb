@@ -277,5 +277,9 @@
   "statusPaused": "Đã tạm dừng",
   "pause": "Tạm dừng",
   "resume": "Tiếp tục",
-  "overview": "Tổng quan"
+  "overview": "Tổng quan",
+  "timeFormat": "Định dạng giờ",
+  "timeFormatSubtitle": "Hiển thị thời gian yêu cầu (12h / 24h)",
+  "timeFormat24": "24h",
+  "timeFormat12": "12h"
 }

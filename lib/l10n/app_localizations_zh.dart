@@ -1482,6 +1482,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get filtered => '过滤';
+
+  @override
+  String get timeFormat => '时间格式';
+
+  @override
+  String get timeFormatSubtitle => '请求列表时间显示格式 (12小时 / 24小时)';
+
+  @override
+  String get timeFormat24 => '24小时';
+
+  @override
+  String get timeFormat12 => '12小时';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -2773,4 +2785,16 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get filtered => '過濾';
+
+  @override
+  String get timeFormat => '時間格式';
+
+  @override
+  String get timeFormatSubtitle => '請求列表時間顯示格式 (12小時 / 24小時)';
+
+  @override
+  String get timeFormat24 => '24小時';
+
+  @override
+  String get timeFormat12 => '12小時';
 }

@@ -9,13 +9,17 @@ import 'package:proxypin/network/util/cache.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/configuration.dart';
 
-/// Compact mobile request row preserving ProxyPin's native palette while improving
-/// URL/query readability, method/status badges, real payload size, and 12h/24h timestamps.
+/// Compact mobile request row preserving ProxyPin's native palette with a mostly
+/// monochrome hierarchy: anomalies (4xx/5xx, slow latency) and structural query
+/// strings stand out while method, 2xx/3xx status, type, and index stay neutral.
 class CompactRequestTile extends StatelessWidget {
   final int index;
   final HttpRequest request;
   final HttpResponse? response;
   final bool displayDomain;
+  final bool includeDateInTime;
+  final bool? use12HourFormat;
+  final String? titleOverride;
   final bool selected;
   final bool isSelectionMode;
   final bool isChecked;
@@ -31,6 +35,9 @@ class CompactRequestTile extends StatelessWidget {
     required this.request,
     required this.response,
     required this.displayDomain,
+    this.includeDateInTime = false,
+    this.use12HourFormat,
+    this.titleOverride,
     required this.selected,
     required this.isSelectionMode,
     required this.isChecked,
@@ -45,26 +52,33 @@ class CompactRequestTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final colorScheme = theme.colorScheme;
 
-    final mutedColor = isDark ? DarkPalette.text3 : const Color(0xFF6E7781);
-    final secondaryTextColor = isDark ? DarkPalette.text2 : const Color(0xFF57606A);
+    final mutedColor = isDark ? DarkPalette.text3 : colorScheme.onSurfaceVariant.withValues(alpha: 0.72);
+    final secondaryTextColor = isDark ? DarkPalette.text2 : colorScheme.onSurfaceVariant;
+    final primaryTextColor = isDark ? DarkPalette.text1 : colorScheme.onSurface;
+    final neutralBadgeBg = isDark ? DarkPalette.countBg : colorScheme.surfaceContainerHighest;
+    final errorColor = isDark ? DarkPalette.err : colorScheme.error;
+    final warnColor = warnBadgeText(theme);
+    final queryAccent = isDark ? DarkPalette.put : colorScheme.primary;
 
     final uri = request.requestUri;
     final host = _extractHost(uri);
     final gqlOp = request.graphqlOperationName;
 
-    final use12h = AppConfiguration.current?.use12HourFormat == true;
-    final time = formatDate(
-      request.requestTime,
-      use12h ? [hh, ':', nn, ':', ss, ' ', am] : [HH, ':', nn, ':', ss],
-    );
+    final use12h = use12HourFormat ?? (AppConfiguration.current?.use12HourFormat == true);
+    final timePattern = includeDateInTime
+        ? (use12h ? [mm, '-', d, ' ', hh, ':', nn, ':', ss, ' ', am] : [mm, '-', d, ' ', HH, ':', nn, ':', ss])
+        : (use12h ? [hh, ':', nn, ':', ss, ' ', am] : [HH, ':', nn, ':', ss]);
+    final time = formatDate(request.requestTime, timePattern);
+
     final typeLabel = _resolveTypeLabel(gqlOp != null);
-    final totalSize = _formatBytes(_computeTotalBytes());
+    final packagesSize = getPackagesSize(request, response).trim();
     final durationText = _resolveDuration();
 
     final isRowSelected = selected || (isSelectionMode && isChecked);
-    final methodCol = isRead ? mutedColor : _methodColor(isDark);
-    final statusCol = _statusColor(theme, isDark, mutedColor);
+    final methodCol = isRead ? mutedColor : secondaryTextColor;
+    final statusCol = _statusColor(mutedColor, secondaryTextColor, warnColor, errorColor);
 
     return Directionality(
       textDirection: TextDirection.ltr,
@@ -83,13 +97,13 @@ class CompactRequestTile extends StatelessWidget {
                     Icon(
                       isChecked ? Icons.check_box_outlined : Icons.check_box_outline_blank_outlined,
                       size: 18,
-                      color: isChecked ? theme.colorScheme.primary : mutedColor,
+                      color: isChecked ? colorScheme.primary : mutedColor,
                     ),
                     const SizedBox(width: 5),
                   ],
-                  _buildAppBadge(isDark, mutedColor),
+                  _buildAppBadge(neutralBadgeBg, mutedColor),
                   const SizedBox(width: 7),
-                  // Method badge + status code column
+                  // Neutral method badge + status code column (colored only for 4xx/5xx errors)
                   SizedBox(
                     width: 40,
                     child: Column(
@@ -98,10 +112,7 @@ class CompactRequestTile extends StatelessWidget {
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(vertical: 1.2),
-                          decoration: BoxDecoration(
-                            color: methodCol.withValues(alpha: isDark ? 0.14 : 0.09),
-                            borderRadius: BorderRadius.circular(3.5),
-                          ),
+                          decoration: BoxDecoration(color: neutralBadgeBg, borderRadius: BorderRadius.circular(3.5)),
                           alignment: Alignment.center,
                           child: Text(
                             _methodLabel(),
@@ -134,55 +145,79 @@ class CompactRequestTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  // Line 1: Path + Query; Line 2: Host · Type · Time · Duration · Size · #Index
+                  // Line 1: Path + Query (or favorite alias); Line 2: Host · Type · Size · Time
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text.rich(
-                          _buildPathAndQuerySpan(uri, gqlOp, isDark, mutedColor),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        if (titleOverride != null && titleOverride!.isNotEmpty)
+                          Text(
+                            titleOverride!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              height: 1.25,
+                              color: highlightColor ?? (isRead ? mutedColor : primaryTextColor),
+                            ),
+                          )
+                        else
+                          Text.rich(
+                            _buildPathAndQuerySpan(
+                              uri,
+                              gqlOp,
+                              primaryTextColor: primaryTextColor,
+                              secondaryTextColor: secondaryTextColor,
+                              mutedColor: mutedColor,
+                              queryAccent: queryAccent,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         const SizedBox(height: 2.5),
                         Text.rich(
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           TextSpan(
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              height: 1.2,
-                              color: secondaryTextColor,
-                            ),
+                            style: TextStyle(fontSize: 10.5, height: 1.2, color: secondaryTextColor),
                             children: [
                               if (displayDomain && host.isNotEmpty) ...[
                                 TextSpan(text: host),
-                                TextSpan(text: ' · ', style: TextStyle(color: mutedColor)),
+                                TextSpan(
+                                  text: ' · ',
+                                  style: TextStyle(color: mutedColor),
+                                ),
                               ],
                               if (typeLabel.isNotEmpty) ...[
                                 TextSpan(
                                   text: typeLabel,
                                   style: const TextStyle(fontFamily: 'monospace', fontSize: 10.2),
                                 ),
-                                TextSpan(text: ' · ', style: TextStyle(color: mutedColor)),
+                                TextSpan(
+                                  text: ' · ',
+                                  style: TextStyle(color: mutedColor),
+                                ),
+                              ],
+                              if (packagesSize.isNotEmpty) ...[
+                                TextSpan(
+                                  text: packagesSize,
+                                  style: TextStyle(
+                                    color: mutedColor,
+                                    fontFamily: 'monospace',
+                                    fontSize: 10.2,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: ' · ',
+                                  style: TextStyle(color: mutedColor),
+                                ),
                               ],
                               TextSpan(
                                 text: time,
-                                style: TextStyle(
-                                  color: mutedColor,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                              TextSpan(text: ' · ', style: TextStyle(color: mutedColor)),
-                              TextSpan(
-                                text: '#$index',
-                                style: TextStyle(
-                                  color: isDark ? const Color(0xFF4DB6AC) : Colors.teal,
-                                  fontFamily: 'monospace',
-                                  fontSize: 10.2,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
-                                ),
+                                style: TextStyle(color: mutedColor, fontFeatures: const [FontFeature.tabularFigures()]),
                               ),
                             ],
                           ),
@@ -191,7 +226,7 @@ class CompactRequestTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  // Duration and payload size column
+                  // Right-aligned metric column: duration on top, request index below
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     mainAxisSize: MainAxisSize.min,
@@ -206,16 +241,16 @@ class CompactRequestTile extends StatelessWidget {
                           fontFeatures: const [FontFeature.tabularFigures()],
                           height: 1.2,
                           color: _durationColor(
-                            theme,
-                            isDark,
-                            isRead ? mutedColor : (isDark ? DarkPalette.text1 : const Color(0xFF1F2328)),
+                            isRead ? mutedColor : primaryTextColor,
                             mutedColor,
+                            warnColor,
+                            errorColor,
                           ),
                         ),
                       ),
                       const SizedBox(height: 2.5),
                       Text(
-                        totalSize,
+                        '#$index',
                         maxLines: 1,
                         style: TextStyle(
                           fontSize: 10,
@@ -238,19 +273,22 @@ class CompactRequestTile extends StatelessWidget {
 
   /// Insert zero-width break points only at logical URL delimiters (`/`, `?`, `&`).
   static String _cleanWrap(String input) {
-    return input
-        .replaceAll('/', '/\u200B')
-        .replaceAll('?', '\u200B?')
-        .replaceAll('&', '\u200B&');
+    return input.replaceAll('/', '/\u200B').replaceAll('?', '\u200B?').replaceAll('&', '\u200B&');
   }
 
-  TextSpan _buildPathAndQuerySpan(Uri? uri, String? gqlOp, bool isDark, Color mutedColor) {
+  TextSpan _buildPathAndQuerySpan(
+    Uri? uri,
+    String? gqlOp, {
+    required Color primaryTextColor,
+    required Color secondaryTextColor,
+    required Color mutedColor,
+    required Color queryAccent,
+  }) {
     final baseStyle = TextStyle(
       fontSize: 11.5,
       fontFamily: 'monospace',
       height: 1.26,
-      color: highlightColor ??
-          (isRead ? mutedColor : (isDark ? DarkPalette.text1 : const Color(0xFF1F2328))),
+      color: highlightColor ?? (isRead ? mutedColor : primaryTextColor),
     );
 
     if (request.protocolVersion == 'MQTT' || request.method == HttpMethod.connect) {
@@ -263,18 +301,9 @@ class CompactRequestTile extends StatelessWidget {
     final rawPath = _extractPath(uri);
     final query = (uri != null && uri.hasQuery) ? uri.query : '';
 
-    final dirColor = highlightColor ??
-        (isRead
-            ? mutedColor
-            : (isDark ? const Color(0xFFD0D7DE) : const Color(0xFF374151)));
-    final endpointColor = highlightColor ??
-        (isRead
-            ? mutedColor
-            : (isDark ? const Color(0xFFFFFFFF) : const Color(0xFF0F172A)));
-    final queryColor = highlightColor ??
-        (isRead
-            ? mutedColor
-            : (isDark ? const Color(0xFF79C0FF) : const Color(0xFF0969DA)));
+    final dirColor = highlightColor ?? (isRead ? mutedColor : secondaryTextColor);
+    final endpointColor = highlightColor ?? (isRead ? mutedColor : primaryTextColor);
+    final queryColor = highlightColor ?? (isRead ? mutedColor : queryAccent);
 
     String dirPart = '';
     String endpointPart = rawPath;
@@ -310,8 +339,8 @@ class CompactRequestTile extends StatelessWidget {
         TextSpan(
           text: ' · $gqlOp',
           style: TextStyle(
-            fontWeight: FontWeight.w600,
-            color: graphqlOperationColor(request.graphqlOperationType),
+            fontWeight: FontWeight.w500,
+            color: highlightColor ?? (isRead ? mutedColor : secondaryTextColor),
           ),
         ),
       );
@@ -321,12 +350,7 @@ class CompactRequestTile extends StatelessWidget {
       spans.add(
         TextSpan(
           text: _cleanWrap('?$query'),
-          style: TextStyle(
-            fontSize: 11,
-            fontFamily: 'monospace',
-            color: queryColor,
-            fontWeight: FontWeight.w400,
-          ),
+          style: TextStyle(fontSize: 11, fontFamily: 'monospace', color: queryColor, fontWeight: FontWeight.w400),
         ),
       );
     }
@@ -334,21 +358,24 @@ class CompactRequestTile extends StatelessWidget {
     return TextSpan(style: baseStyle, children: spans);
   }
 
-  Widget _buildAppBadge(bool isDark, Color mutedColor) {
+  Widget _buildAppBadge(Color neutralBadgeBg, Color mutedColor) {
     if (Platform.isIOS) {
-      return _fallbackBadge(isDark, mutedColor, _contentIcon());
+      return _fallbackBadge(neutralBadgeBg, mutedColor, _contentIcon());
     }
 
     final proc = request.processInfo;
     if (proc == null) {
-      return _fallbackBadge(isDark, mutedColor, Icons.public);
+      return _fallbackBadge(neutralBadgeBg, mutedColor, Icons.public);
     }
 
     if (proc.hasCacheIcon) {
       final cached = imageCache.putIfAbsent(proc.id, () {
         return Image.memory(proc.cacheIcon!, width: 27, height: 27, fit: BoxFit.cover, gaplessPlayback: true);
       });
-      return ClipRRect(borderRadius: BorderRadius.circular(6), child: SizedBox(width: 27, height: 27, child: cached));
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: SizedBox(width: 27, height: 27, child: cached),
+      );
     }
 
     return FutureBuilder<Uint8List>(
@@ -360,19 +387,16 @@ class CompactRequestTile extends StatelessWidget {
             child: Image.memory(snapshot.data!, width: 27, height: 27, fit: BoxFit.cover, gaplessPlayback: true),
           );
         }
-        return _fallbackBadge(isDark, mutedColor, Icons.apps_rounded);
+        return _fallbackBadge(neutralBadgeBg, mutedColor, Icons.apps_rounded);
       },
     );
   }
 
-  Widget _fallbackBadge(bool isDark, Color mutedColor, IconData icon) {
+  Widget _fallbackBadge(Color neutralBadgeBg, Color mutedColor, IconData icon) {
     return Container(
       width: 27,
       height: 27,
-      decoration: BoxDecoration(
-        color: isDark ? DarkPalette.countBg : const Color(0xFFEEF1F5),
-        borderRadius: BorderRadius.circular(6),
-      ),
+      decoration: BoxDecoration(color: neutralBadgeBg, borderRadius: BorderRadius.circular(6)),
       alignment: Alignment.center,
       child: Icon(icon, size: 14, color: mutedColor),
     );
@@ -413,25 +437,6 @@ class CompactRequestTile extends StatelessWidget {
     return name;
   }
 
-  Color _methodColor(bool isDark) {
-    if (request.protocolVersion == 'MQTT' || request.isWebSocket || response?.isWebSocket == true) {
-      return isDark ? DarkPalette.ws : const Color(0xFF7C3AED);
-    }
-    switch (request.method) {
-      case HttpMethod.get:
-        return isDark ? const Color(0xFF58A6FF) : const Color(0xFF0969DA);
-      case HttpMethod.post:
-        return isDark ? DarkPalette.ok : const Color(0xFF1A7F37);
-      case HttpMethod.put:
-      case HttpMethod.patch:
-        return isDark ? DarkPalette.warn : const Color(0xFFB35900);
-      case HttpMethod.delete:
-        return isDark ? DarkPalette.err : const Color(0xFFCF222E);
-      default:
-        return isDark ? DarkPalette.text2 : const Color(0xFF57606A);
-    }
-  }
-
   String _statusLabel() {
     if (request.protocolVersion == 'MQTT') {
       return '${request.messages.length}p';
@@ -442,25 +447,19 @@ class CompactRequestTile extends StatelessWidget {
     return '$code';
   }
 
-  Color _statusColor(ThemeData theme, bool isDark, Color mutedColor) {
+  Color _statusColor(Color mutedColor, Color neutralColor, Color warnColor, Color errorColor) {
     if (request.protocolVersion == 'MQTT') {
-      return isDark ? const Color(0xFF4DB6AC) : Colors.teal;
+      return isRead ? mutedColor : neutralColor;
     }
     final code = response?.status.code;
     if (code == null || code == 0) return mutedColor;
     if (code < 0 || code >= 500) {
-      return isDark ? DarkPalette.err : const Color(0xFFCF222E);
+      return errorColor;
     }
     if (code >= 400) {
-      return warnBadgeText(theme);
+      return warnColor;
     }
-    if (code >= 300) {
-      return isDark ? DarkPalette.put : const Color(0xFF0969DA);
-    }
-    if (code >= 200) {
-      return okColor(theme);
-    }
-    return mutedColor;
+    return isRead ? mutedColor : neutralColor;
   }
 
   String _resolveTypeLabel(bool isGraphql) {
@@ -483,42 +482,21 @@ class CompactRequestTile extends StatelessWidget {
     if (resTime != null && resTime.isBefore(reqTime)) {
       return '—';
     }
-    final cost = response?.costTime();
-    if (cost == null || cost.isEmpty || cost.startsWith('-')) return '—';
+    final cost = response!.costTime();
+    if (cost.isEmpty || cost.startsWith('-')) return '—';
     return cost;
   }
 
-  Color _durationColor(ThemeData theme, bool isDark, Color normalColor, Color mutedColor) {
+  Color _durationColor(Color normalColor, Color mutedColor, Color warnColor, Color errorColor) {
     if (response == null || response?.status.code == 0) return mutedColor;
     final reqTime = request.requestTime;
     final resTime = response?.responseTime;
     if (resTime != null) {
       final ms = resTime.difference(reqTime).inMilliseconds;
       if (ms < 0) return mutedColor;
-      if (ms >= 2000) return isDark ? DarkPalette.err : const Color(0xFFCF222E);
-      if (ms >= 800) return warnBadgeText(theme);
+      if (ms >= 2000) return errorColor;
+      if (ms >= 800) return warnColor;
     }
     return normalColor;
-  }
-
-  int _computeTotalBytes() {
-    final reqBytes = request.packageSize ??
-        request.body?.length ??
-        (request.contentLength > 0 ? request.contentLength : 0);
-    final resBytes = response?.packageSize ??
-        response?.body?.length ??
-        ((response != null && response!.contentLength > 0) ? response!.contentLength : 0);
-    return reqBytes + resBytes;
-  }
-
-  String _formatBytes(int bytes) {
-    if (bytes <= 0) return '—';
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) {
-      final kb = bytes / 1024;
-      return kb >= 100 ? '${kb.toStringAsFixed(0)} KB' : '${kb.toStringAsFixed(1)} KB';
-    }
-    final mb = bytes / (1024 * 1024);
-    return '${mb.toStringAsFixed(1)} MB';
   }
 }
