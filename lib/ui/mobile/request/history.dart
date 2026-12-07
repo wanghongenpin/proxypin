@@ -848,7 +848,12 @@ class _MobileHistoryState extends State<MobileHistory> {
         tempFile = await storage.exportHistoriesZipToFile(targets, '${tempDir.path}${Platform.pathSeparator}$fileName');
       }
 
-      if (!mounted) return;
+      if (!mounted) {
+        try {
+          if (await tempFile.exists()) await tempFile.delete();
+        } catch (_) {}
+        return;
+      }
       setState(() => _isBusy = false);
 
       if (mode == 'save') {
@@ -899,6 +904,11 @@ class _MobileHistoryState extends State<MobileHistory> {
       }
     } catch (e, t) {
       logger.e('批量导出历史记录失败', error: e, stackTrace: t);
+      if (tempFile != null) {
+        try {
+          if (await tempFile.exists()) await tempFile.delete();
+        } catch (_) {}
+      }
       if (mounted) {
         FlutterToastr.show('${localizations.fail} ${_localizeArchiveError(e)}', context);
       }
@@ -912,9 +922,8 @@ class _MobileHistoryState extends State<MobileHistory> {
   //导出har
   Future<void> export(HistoryStorage storage, HistoryItem item, {Offset? offset}) async {
     //文件名称
-    String fileName = '${item.name.contains("ProxyPin") ? '' : 'ProxyPin'}${item.name}.har'
-        .replaceAll(" ", "_")
-        .replaceAll(":", "_");
+    String fileName =
+        '${item.name.contains("ProxyPin") ? '' : 'ProxyPin'}${item.name}.har'.replaceAll(" ", "_").replaceAll(":", "_");
     //获取请求
     List<HttpRequest> requests = await storage.getRequests(item);
     var json = await Har.writeJson(requests, title: item.name);
@@ -948,9 +957,8 @@ class _MobileHistoryState extends State<MobileHistory> {
     final result = await QuickShareService.sendHistoryToRemote(widget.proxyServer, requests, historyName: item.name);
     if (mounted) {
       FlutterToastr.show(
-        '${localizations.send}: ${localizations.success} ${result.success}, ${localizations.fail} ${result.failed}',
-        context,
-      );
+          '${localizations.send}: ${localizations.success} ${result.success}, ${localizations.fail} ${result.failed}',
+          context);
     }
 
     Future.delayed(const Duration(seconds: 30), () => item.requests = null);
@@ -960,33 +968,32 @@ class _MobileHistoryState extends State<MobileHistory> {
   void renameHistory(HistoryStorage storage, HistoryItem item) {
     String name = "";
     showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          content: TextField(
-            decoration: InputDecoration(label: Text(localizations.name)),
-            onChanged: (val) => name = val,
-          ),
-          actions: <Widget>[
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(localizations.cancel)),
-            TextButton(
-              child: Text(localizations.save),
-              onPressed: () {
-                if (name.isEmpty) {
-                  FlutterToastr.show(localizations.historyEmptyName, context, position: 2);
-                  return;
-                }
-                Navigator.of(context).pop();
-                setState(() {
-                  item.name = name;
-                  storage.refresh();
-                });
-              },
+        context: context,
+        builder: (context) {
+          return AlertDialog(
+            content: TextField(
+              decoration: InputDecoration(label: Text(localizations.name)),
+              onChanged: (val) => name = val,
             ),
-          ],
-        );
-      },
-    );
+            actions: <Widget>[
+              TextButton(onPressed: () => Navigator.pop(context), child: Text(localizations.cancel)),
+              TextButton(
+                child: Text(localizations.save),
+                onPressed: () {
+                  if (name.isEmpty) {
+                    FlutterToastr.show(localizations.historyEmptyName, context, position: 2);
+                    return;
+                  }
+                  Navigator.of(context).pop();
+                  setState(() {
+                    item.name = name;
+                    storage.refresh();
+                  });
+                },
+              ),
+            ],
+          );
+        });
   }
 
   //批量删除选中的历史记录
@@ -996,50 +1003,47 @@ class _MobileHistoryState extends State<MobileHistory> {
       return;
     }
 
-    showConfirmDialog(
-      context,
-      content: localizations.historyDeleteConfirm,
-      onConfirm: () async {
-        final storage = await storageInstance;
-        //正在录制的会话被删时先停掉写入任务
-        if (widget.historyTask.history != null && selectedIds.contains(widget.historyTask.history!.stableId)) {
-          widget.historyTask.cancelTask();
-        }
-        await storage.removeHistories(selectedIds);
-        selectionController.clear();
-        if (mounted) {
-          FlutterToastr.show(localizations.deleteSuccess, context);
-        }
-      },
-    );
+    showConfirmDialog(context,
+        content: localizations.historyDeleteConfirm,
+        onConfirm: () async {
+          final storage = await storageInstance;
+          //正在录制的会话被删时先停掉写入任务
+          if (widget.historyTask.history != null &&
+              selectedIds.contains(widget.historyTask.history!.stableId)) {
+            widget.historyTask.cancelTask();
+          }
+          await storage.removeHistories(selectedIds);
+          selectionController.clear();
+          if (mounted) {
+            FlutterToastr.show(localizations.deleteSuccess, context);
+          }
+        });
   }
 
   //删除
   void deleteHistory(HistoryStorage storage, int index) {
     showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(localizations.historyDeleteConfirm, style: const TextStyle(fontSize: 18)),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(localizations.cancel)),
-            TextButton(
-              onPressed: () {
-                setState(() {
-                  if (storage.getHistory(index) == widget.historyTask.history) {
-                    widget.historyTask.cancelTask();
-                  }
-                  storage.removeHistory(index);
-                });
-                FlutterToastr.show(localizations.deleteSuccess, context);
-                Navigator.pop(context);
-              },
-              child: Text(localizations.delete),
-            ),
-          ],
-        );
-      },
-    );
+        context: context,
+        builder: (context) {
+          return AlertDialog(
+            title: Text(localizations.historyDeleteConfirm, style: const TextStyle(fontSize: 18)),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: Text(localizations.cancel)),
+              TextButton(
+                  onPressed: () {
+                    setState(() {
+                      if (storage.getHistory(index) == widget.historyTask.history) {
+                        widget.historyTask.cancelTask();
+                      }
+                      storage.removeHistory(index);
+                    });
+                    FlutterToastr.show(localizations.deleteSuccess, context);
+                    Navigator.pop(context);
+                  },
+                  child: Text(localizations.delete)),
+            ],
+          );
+        });
   }
 }
 
@@ -1085,95 +1089,86 @@ class _HistoryRecordState extends State<HistoryRecord> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(38),
-        child: AppBar(
-          title: ValueListenableBuilder(
-            valueListenable: searchEnabled,
-            builder: (BuildContext context, bool value, Widget? child) {
-              return value
-                  ? MobileSearch(
-                      key: searchStateKey,
-                      onSearch: (val) => requestStateKey.currentState?.search(val),
-                      showSearch: true,
-                      initialKeyword: widget.initialSearchKeyword,
-                    )
-                  : Text(
-                      localizations.historyRecordTitle(widget.history.requestLength, widget.history.name),
-                      style: const TextStyle(fontSize: 16),
-                    );
-            },
-          ),
-          actions: [
-            PopupMenuButton(
-              offset: const Offset(0, 30),
-              icon: const Icon(Icons.more_vert_outlined),
-              itemBuilder: (BuildContext context) {
-                return [
-                  PopupMenuItem(
-                    onTap: () {
-                      if (searchEnabled.value) {
-                        searchStateKey.currentState?.showSearch();
-                        return;
-                      }
-                      searchEnabled.value = true;
-                    },
-                    child: IconText(icon: const Icon(Icons.search), text: localizations.search),
-                  ),
-                  PopupMenuItem(
-                    onTap: () => export(context),
-                    child: IconText(icon: const Icon(Icons.share), text: localizations.viewExport),
-                  ),
-                  PopupMenuItem(
-                    onTap: () async {
-                      multiSelectController.toggleSelectionMode();
-                    },
-                    child: IconText(icon: const Icon(Icons.checklist_rtl_outlined), text: localizations.select),
-                  ),
-                  PopupMenuItem(
-                    onTap: () async {
-                      var requests = requestStateKey.currentState?.currentView();
-                      if (requests == null) return;
-                      //重发所有请求
-                      _repeatAllRequests(requests.toList(), widget.proxyServer, context: mounted ? context : null);
-                    },
-                    child: IconText(icon: const Icon(Icons.repeat), text: localizations.repeatAllRequests),
-                  ),
-                ];
-              },
-            ),
-          ],
-        ),
-      ),
-      body: futureWidget(
-        loading: true,
-        HistoryStorage.instance.then((storage) => storage.getRequests(widget.history)),
-        (data) {
-          if (!_initialSearchApplied && widget.initialSearchKeyword?.trim().isNotEmpty == true) {
-            _initialSearchApplied = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              final model = SearchModel(widget.initialSearchKeyword!.trim());
-              model.searchOptions = {
-                Option.url,
-                Option.method,
-                Option.responseContentType,
-                Option.requestHeader,
-                Option.requestBody,
-                Option.responseHeader,
-                Option.responseBody,
-              };
-              requestStateKey.currentState?.search(model);
-            });
-          }
-          return RequestListWidget(
-            proxyServer: widget.proxyServer,
-            list: ListenableList(data),
-            key: requestStateKey,
-            selectionController: multiSelectController,
-          );
-        },
-      ),
-    );
+        appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(38),
+            child: AppBar(
+              title: ValueListenableBuilder(
+                  valueListenable: searchEnabled,
+                  builder: (BuildContext context, bool value, Widget? child) {
+                    return value
+                        ? MobileSearch(
+                            key: searchStateKey,
+                            onSearch: (val) => requestStateKey.currentState?.search(val),
+                            showSearch: true,
+                            initialKeyword: widget.initialSearchKeyword)
+                        : Text(localizations.historyRecordTitle(widget.history.requestLength, widget.history.name),
+                            style: const TextStyle(fontSize: 16));
+                  }),
+              actions: [
+                PopupMenuButton(
+                    offset: const Offset(0, 30),
+                    icon: const Icon(Icons.more_vert_outlined),
+                    itemBuilder: (BuildContext context) {
+                      return [
+                        PopupMenuItem(
+                            onTap: () {
+                              if (searchEnabled.value) {
+                                searchStateKey.currentState?.showSearch();
+                                return;
+                              }
+                              searchEnabled.value = true;
+                            },
+                            child: IconText(icon: const Icon(Icons.search), text: localizations.search)),
+                        PopupMenuItem(
+                            onTap: () => export(context),
+                            child: IconText(icon: const Icon(Icons.share), text: localizations.viewExport)),
+                        PopupMenuItem(
+                            onTap: () async {
+                              multiSelectController.toggleSelectionMode();
+                            },
+                            child: IconText(
+                                icon: const Icon(Icons.checklist_rtl_outlined), text: localizations.select)),
+                        PopupMenuItem(
+                            onTap: () async {
+                              var requests = requestStateKey.currentState?.currentView();
+                              if (requests == null) return;
+                              //重发所有请求
+                              _repeatAllRequests(requests.toList(), widget.proxyServer,
+                                  context: mounted ? context : null);
+                            },
+                            child: IconText(icon: const Icon(Icons.repeat), text: localizations.repeatAllRequests)),
+                      ];
+                    }),
+              ],
+            )),
+        body: futureWidget(
+          loading: true,
+          HistoryStorage.instance.then((storage) => storage.getRequests(widget.history)),
+          (data) {
+            if (!_initialSearchApplied && widget.initialSearchKeyword?.trim().isNotEmpty == true) {
+              _initialSearchApplied = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                final model = SearchModel(widget.initialSearchKeyword!.trim());
+                model.searchOptions = {
+                  Option.url,
+                  Option.method,
+                  Option.responseContentType,
+                  Option.requestHeader,
+                  Option.requestBody,
+                  Option.responseHeader,
+                  Option.responseBody,
+                };
+                requestStateKey.currentState?.search(model);
+              });
+            }
+            return RequestListWidget(
+              proxyServer: widget.proxyServer,
+              list: ListenableList(data),
+              key: requestStateKey,
+              selectionController: multiSelectController,
+            );
+          },
+        ));
   }
 
   //导出har

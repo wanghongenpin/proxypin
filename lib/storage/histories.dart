@@ -19,6 +19,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
 import 'package:date_format/date_format.dart';
@@ -110,6 +111,9 @@ class HistoryStorage {
 
   /// 单次导入（ZIP / HAR）允许的压缩包及解压后总大小上限（300MB）
   static const int maxImportArchiveBytes = 300 * 1024 * 1024;
+
+  /// 单个 HAR 文件解析时的大小上限（64MB），防止单个超大 JSON 在 jsonDecode 时触发 OOM
+  static const int maxSingleHarBytes = 64 * 1024 * 1024;
 
   /// 单次 ZIP 导入允许的最大历史条目数
   static const int maxImportEntries = 200;
@@ -441,7 +445,7 @@ class HistoryStorage {
   Future<HistoryItem> importHarFile(
     String harPath, {
     String? fallbackName,
-    int maxBytes = maxImportArchiveBytes,
+    int maxBytes = maxSingleHarBytes,
   }) async {
     final homePath = await _homePath();
     await Directory(homePath).create(recursive: true);
@@ -1044,13 +1048,89 @@ bool _isSafeArchiveEntryName(String name) {
   return true;
 }
 
+/// 包装 [OutputStream]，在流式解压写入过程中实时计数并阻断超过上限的数据（防伪造头部的 Zip Bomb）。
+class _BoundedOutputStream extends OutputStream {
+  final OutputStream _inner;
+  final int maxBytes;
+  int _written = 0;
+
+  _BoundedOutputStream(this._inner, {required this.maxBytes}) : super(byteOrder: _inner.byteOrder);
+
+  void _consume(int count) {
+    _written += count;
+    if (_written > maxBytes) {
+      throw HistoryArchiveException(
+        HistoryArchiveErrorCode.archiveTooLarge,
+        'Archive uncompressed size exceeds limit ($maxBytes bytes)',
+      );
+    }
+  }
+
+  @override
+  int get length => _inner.length;
+
+  @override
+  bool get isOpen => _inner.isOpen;
+
+  @override
+  void clear() => _inner.clear();
+
+  @override
+  void flush() => _inner.flush();
+
+  @override
+  Uint8List subset(int start, [int? end]) => _inner.subset(start, end);
+
+  @override
+  Future<void> close() => _inner.close();
+
+  @override
+  void closeSync() => _inner.closeSync();
+
+  @override
+  void writeByte(int value) {
+    _consume(1);
+    _inner.writeByte(value);
+  }
+
+  @override
+  void writeBytes(List<int> bytes, {int? length}) {
+    final len = length ?? bytes.length;
+    _consume(len);
+    _inner.writeBytes(bytes, length: length);
+  }
+
+  @override
+  void writeRange(Uint8List bytes, int start, int end) {
+    _consume(end - start);
+    _inner.writeRange(bytes, start, end);
+  }
+
+  @override
+  void writeStream(InputStream stream) {
+    while (!stream.isEOS) {
+      final chunk = stream.readBytes(65536).toUint8List();
+      if (chunk.isEmpty) break;
+      writeBytes(chunk);
+    }
+  }
+}
+
 Future<ExtractedHistoryMeta> _convertHarFileToHistoryTxt(
   File harFile,
   String targetDir,
   int uniqueStamp, {
   String? fallbackName,
   int? createTime,
+  int maxHarBytes = HistoryStorage.maxSingleHarBytes,
 }) async {
+  final fileLen = await harFile.length();
+  if (fileLen > maxHarBytes) {
+    throw HistoryArchiveException(
+      HistoryArchiveErrorCode.archiveTooLarge,
+      'HAR file exceeds single-file limit ($fileLen > $maxHarBytes bytes)',
+    );
+  }
   final Object? decoded;
   try {
     decoded = jsonDecode(await harFile.readAsString());
@@ -1094,7 +1174,7 @@ Future<ExtractedHistoryMeta> extractHarFileToDir(
   String harPath,
   String targetDir, {
   String? fallbackName,
-  int maxBytes = HistoryStorage.maxImportArchiveBytes,
+  int maxBytes = HistoryStorage.maxSingleHarBytes,
 }) async {
   final harFile = File(harPath);
   if (!await harFile.exists()) {
@@ -1113,15 +1193,17 @@ Future<ExtractedHistoryMeta> extractHarFileToDir(
     targetDir,
     DateTime.now().millisecondsSinceEpoch,
     fallbackName: fallbackName,
+    maxHarBytes: maxBytes,
   );
 }
 
 /// 以磁盘流式方式解压 ZIP 并将每条 HAR 转换为目标目录中的 .txt 历史文件，
-/// 严格执行条目数、压缩/解压总大小与路径穿越校验；出错时自动清理所有临时及已生成的半成品文件。
+/// 严格执行条目数、压缩/解压总大小、单文件大小与路径穿越校验；出错时自动清理所有临时及已生成的半成品文件。
 Future<List<ExtractedHistoryMeta>> extractZipHistoriesToDir(
   String zipPath,
   String targetDir, {
   int maxArchiveBytes = HistoryStorage.maxImportArchiveBytes,
+  int maxSingleHarBytes = HistoryStorage.maxSingleHarBytes,
   int maxEntries = HistoryStorage.maxImportEntries,
   SendPort? progressPort,
 }) async {
@@ -1190,10 +1272,14 @@ Future<List<ExtractedHistoryMeta>> extractZipHistoriesToDir(
         }
       }
 
-      if (file.size > maxArchiveBytes || totalExtractedBytes + file.size > maxArchiveBytes) {
+      final remainingBudget = maxArchiveBytes - totalExtractedBytes;
+      final entryByteLimit = isHar
+          ? (remainingBudget < maxSingleHarBytes ? remainingBudget : maxSingleHarBytes)
+          : remainingBudget;
+      if (file.size > entryByteLimit) {
         throw HistoryArchiveException(
           HistoryArchiveErrorCode.archiveTooLarge,
-          'Archive uncompressed size exceeds limit ($maxArchiveBytes bytes)',
+          'Archive uncompressed size exceeds limit ($entryByteLimit bytes)',
         );
       }
 
@@ -1201,8 +1287,11 @@ Future<List<ExtractedHistoryMeta>> extractZipHistoriesToDir(
         '${workDir.path}${Platform.pathSeparator}entry_${harEntries.length}_${isManifest ? 'manifest.json' : 'item.har'}',
       );
       final output = OutputFileStream(tempFile.path);
+      final boundedOutput = _BoundedOutputStream(output, maxBytes: entryByteLimit);
       try {
-        file.writeContent(output);
+        file.writeContent(boundedOutput);
+      } on HistoryArchiveException {
+        rethrow;
       } catch (e) {
         throw HistoryArchiveException(HistoryArchiveErrorCode.invalidArchive, 'Failed to extract ${file.name}: $e');
       } finally {
@@ -1257,6 +1346,7 @@ Future<List<ExtractedHistoryMeta>> extractZipHistoriesToDir(
         baseStamp + i,
         fallbackName: manifestName,
         createTime: manifestCreateTime,
+        maxHarBytes: maxSingleHarBytes,
       );
       createdTxtFiles.add(File(converted.filePath));
       results.add(converted);

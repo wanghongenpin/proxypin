@@ -277,6 +277,12 @@ void main() {
         () => extractZipHistoriesToDir(zipBigPath, importDir.path, maxArchiveBytes: 4096),
         throwsA(isA<HistoryArchiveException>().having((e) => e.code, 'code', HistoryArchiveErrorCode.archiveTooLarge)),
       );
+
+      // Single-HAR limit even when total archive budget is larger
+      await expectLater(
+        () => extractZipHistoriesToDir(zipBigPath, importDir.path, maxArchiveBytes: 1024 * 1024, maxSingleHarBytes: 4096),
+        throwsA(isA<HistoryArchiveException>().having((e) => e.code, 'code', HistoryArchiveErrorCode.archiveTooLarge)),
+      );
     });
 
     test('enforces maxExportBatchBytes limit on export', () async {
