@@ -1482,6 +1482,46 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get filtered => '过滤';
+
+  @override
+  String get historySearchHint => '搜索 (URL / 请求响应体 / 请求头 / 名称)';
+
+  @override
+  String historyMatchCount(int count) {
+    return '$count 处匹配';
+  }
+
+  @override
+  String get historyNameMatch => '名称匹配';
+
+  @override
+  String get historyMatchUrl => 'URL';
+
+  @override
+  String get historyMatchBody => '内容';
+
+  @override
+  String get historyMatchHeader => '请求头';
+
+  @override
+  String historyZipExportSubtitle(int count) {
+    return '$count 条历史记录 (.zip)';
+  }
+
+  @override
+  String get historyExportTooLarge => '导出内容超出大小限制';
+
+  @override
+  String get historyExportShareFallback => '文件过大，无法直接保存，已改用分享面板';
+
+  @override
+  String get historyImportTooLarge => '归档文件超出大小限制';
+
+  @override
+  String get historyImportTooManyEntries => '归档包含的历史记录条目过多';
+
+  @override
+  String get historyImportInvalidArchive => '无效或已损坏的归档文件';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -2773,4 +2813,44 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get filtered => '過濾';
+
+  @override
+  String get historySearchHint => '搜尋 (URL / 請求回應體 / 請求頭 / 名稱)';
+
+  @override
+  String historyMatchCount(int count) {
+    return '$count 處符合';
+  }
+
+  @override
+  String get historyNameMatch => '名稱符合';
+
+  @override
+  String get historyMatchUrl => 'URL';
+
+  @override
+  String get historyMatchBody => '內容';
+
+  @override
+  String get historyMatchHeader => '請求頭';
+
+  @override
+  String historyZipExportSubtitle(int count) {
+    return '$count 筆歷史紀錄 (.zip)';
+  }
+
+  @override
+  String get historyExportTooLarge => '匯出內容超出大小限制';
+
+  @override
+  String get historyExportShareFallback => '檔案過大，無法直接儲存，已改用分享面板';
+
+  @override
+  String get historyImportTooLarge => '壓縮檔超出大小限制';
+
+  @override
+  String get historyImportTooManyEntries => '壓縮檔包含過多歷史紀錄項目';
+
+  @override
+  String get historyImportInvalidArchive => '無效或已損毀的壓縮檔';
 }

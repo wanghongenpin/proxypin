@@ -432,5 +432,17 @@
   "pinnedDragSort": "已固定（拖曳排序）",
   "pinToolsHint": "全部功能（點 + 固定到工具欄）",
   "image": "圖片",
-  "filtered": "過濾"
+  "filtered": "過濾",
+  "historySearchHint": "搜尋 (URL / 請求回應體 / 請求頭 / 名稱)",
+  "historyMatchCount": "{count} 處符合",
+  "historyNameMatch": "名稱符合",
+  "historyMatchUrl": "URL",
+  "historyMatchBody": "內容",
+  "historyMatchHeader": "請求頭",
+  "historyZipExportSubtitle": "{count} 筆歷史紀錄 (.zip)",
+  "historyExportTooLarge": "匯出內容超出大小限制",
+  "historyExportShareFallback": "檔案過大，無法直接儲存，已改用分享面板",
+  "historyImportTooLarge": "壓縮檔超出大小限制",
+  "historyImportTooManyEntries": "壓縮檔包含過多歷史紀錄項目",
+  "historyImportInvalidArchive": "無效或已損毀的壓縮檔"
 }

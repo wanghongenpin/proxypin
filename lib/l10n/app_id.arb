@@ -277,5 +277,17 @@
   "statusPaused": "Dijeda",
   "pause": "Jeda",
   "resume": "Lanjutkan",
-  "overview": "Ringkasan"
+  "overview": "Ringkasan",
+  "historySearchHint": "Cari (URL / Body / Header / Nama)",
+  "historyMatchCount": "{count} cocok",
+  "historyNameMatch": "Cocok nama",
+  "historyMatchUrl": "URL",
+  "historyMatchBody": "Body",
+  "historyMatchHeader": "Header",
+  "historyZipExportSubtitle": "{count} riwayat (.zip)",
+  "historyExportTooLarge": "Ekspor melebihi batas ukuran",
+  "historyExportShareFallback": "File terlalu besar untuk disimpan langsung, membuka menu Bagikan",
+  "historyImportTooLarge": "Arsip melebihi batas ukuran",
+  "historyImportTooManyEntries": "Arsip berisi terlalu banyak entri riwayat",
+  "historyImportInvalidArchive": "File arsip tidak valid atau rusak"
 }

@@ -277,5 +277,17 @@
   "statusPaused": "หยุดชั่วคราว",
   "pause": "หยุดชั่วคราว",
   "resume": "ทำงานต่อ",
-  "overview": "ภาพรวม"
+  "overview": "ภาพรวม",
+  "historySearchHint": "ค้นหา (URL / เนื้อหา / ส่วนหัว / ชื่อ)",
+  "historyMatchCount": "พบ {count} รายการ",
+  "historyNameMatch": "ตรงกับชื่อ",
+  "historyMatchUrl": "URL",
+  "historyMatchBody": "เนื้อหา",
+  "historyMatchHeader": "ส่วนหัว",
+  "historyZipExportSubtitle": "{count} ประวัติ (.zip)",
+  "historyExportTooLarge": "การส่งออกมีขนาดเกินขีดจำกัด",
+  "historyExportShareFallback": "ไฟล์มีขนาดใหญ่เกินกว่าจะบันทึกโดยตรง กำลังเปิดหน้าแชร์แทน",
+  "historyImportTooLarge": "ไฟล์บีบอัดมีขนาดเกินขีดจำกัด",
+  "historyImportTooManyEntries": "ไฟล์บีบอัดมีรายการประวัติมากเกินไป",
+  "historyImportInvalidArchive": "ไฟล์บีบอัดไม่ถูกต้องหรือเสียหาย"
 }

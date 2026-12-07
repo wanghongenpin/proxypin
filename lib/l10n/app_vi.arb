@@ -277,5 +277,17 @@
   "statusPaused": "Đã tạm dừng",
   "pause": "Tạm dừng",
   "resume": "Tiếp tục",
-  "overview": "Tổng quan"
+  "overview": "Tổng quan",
+  "historySearchHint": "Tìm kiếm (URL / Nội dung / Tiêu đề / Tên)",
+  "historyMatchCount": "{count} kết quả khớp",
+  "historyNameMatch": "Khớp tên",
+  "historyMatchUrl": "URL",
+  "historyMatchBody": "Nội dung",
+  "historyMatchHeader": "Tiêu đề",
+  "historyZipExportSubtitle": "{count} lịch sử (.zip)",
+  "historyExportTooLarge": "Tệp xuất vượt quá giới hạn kích thước",
+  "historyExportShareFallback": "Tệp quá lớn để lưu trực tiếp, đang mở bảng Chia sẻ",
+  "historyImportTooLarge": "Tệp lưu trữ vượt quá giới hạn kích thước",
+  "historyImportTooManyEntries": "Tệp lưu trữ chứa quá nhiều mục lịch sử",
+  "historyImportInvalidArchive": "Tệp lưu trữ không hợp lệ hoặc bị hỏng"
 }

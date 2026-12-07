@@ -2979,6 +2979,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Filtered'**
   String get filtered;
+
+  /// No description provided for @historySearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search (URL / Body / Header / Name)'**
+  String get historySearchHint;
+
+  /// No description provided for @historyMatchCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 match} other{{count} matches}}'**
+  String historyMatchCount(int count);
+
+  /// No description provided for @historyNameMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Name match'**
+  String get historyNameMatch;
+
+  /// No description provided for @historyMatchUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'URL'**
+  String get historyMatchUrl;
+
+  /// No description provided for @historyMatchBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Body'**
+  String get historyMatchBody;
+
+  /// No description provided for @historyMatchHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Header'**
+  String get historyMatchHeader;
+
+  /// No description provided for @historyZipExportSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} histories (.zip)'**
+  String historyZipExportSubtitle(int count);
+
+  /// No description provided for @historyExportTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Export exceeds size limit'**
+  String get historyExportTooLarge;
+
+  /// No description provided for @historyExportShareFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'File is too large for direct save, opening Share sheet instead'**
+  String get historyExportShareFallback;
+
+  /// No description provided for @historyImportTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive exceeds size limit'**
+  String get historyImportTooLarge;
+
+  /// No description provided for @historyImportTooManyEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive contains too many history entries'**
+  String get historyImportTooManyEntries;
+
+  /// No description provided for @historyImportInvalidArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid or corrupted archive file'**
+  String get historyImportInvalidArchive;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -529,5 +529,31 @@
   "pinnedDragSort": "Pinned (drag to reorder)",
   "pinToolsHint": "All tools (tap + to pin to toolbar)",
   "image": "Image",
-  "filtered": "Filtered"
+  "filtered": "Filtered",
+  "historySearchHint": "Search (URL / Body / Header / Name)",
+  "historyMatchCount": "{count, plural, =1{1 match} other{{count} matches}}",
+  "@historyMatchCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "historyNameMatch": "Name match",
+  "historyMatchUrl": "URL",
+  "historyMatchBody": "Body",
+  "historyMatchHeader": "Header",
+  "historyZipExportSubtitle": "{count} histories (.zip)",
+  "@historyZipExportSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "historyExportTooLarge": "Export exceeds size limit",
+  "historyExportShareFallback": "File is too large for direct save, opening Share sheet instead",
+  "historyImportTooLarge": "Archive exceeds size limit",
+  "historyImportTooManyEntries": "Archive contains too many history entries",
+  "historyImportInvalidArchive": "Invalid or corrupted archive file"
 }

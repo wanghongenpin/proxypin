@@ -1499,6 +1499,52 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get filtered => 'Filtered';
+
+  @override
+  String get historySearchHint => 'Pesquisar (URL / Corpo / Cabeçalho / Nome)';
+
+  @override
+  String historyMatchCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count correspondências',
+      one: '1 correspondência',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get historyNameMatch => 'Correspondência de nome';
+
+  @override
+  String get historyMatchUrl => 'URL';
+
+  @override
+  String get historyMatchBody => 'Corpo';
+
+  @override
+  String get historyMatchHeader => 'Cabeçalho';
+
+  @override
+  String historyZipExportSubtitle(int count) {
+    return '$count históricos (.zip)';
+  }
+
+  @override
+  String get historyExportTooLarge => 'A exportação excede o limite de tamanho';
+
+  @override
+  String get historyExportShareFallback => 'O ficheiro é demasiado grande para guardar diretamente; a abrir Partilhar';
+
+  @override
+  String get historyImportTooLarge => 'O arquivo excede o limite de tamanho';
+
+  @override
+  String get historyImportTooManyEntries => 'O arquivo contém demasiadas entradas de histórico';
+
+  @override
+  String get historyImportInvalidArchive => 'Arquivo inválido ou corrompido';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
@@ -2348,4 +2394,50 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get overview => 'Visão geral';
+
+  @override
+  String get historySearchHint => 'Pesquisar (URL / Corpo / Cabeçalho / Nome)';
+
+  @override
+  String historyMatchCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count correspondências',
+      one: '1 correspondência',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get historyNameMatch => 'Correspondência de nome';
+
+  @override
+  String get historyMatchUrl => 'URL';
+
+  @override
+  String get historyMatchBody => 'Corpo';
+
+  @override
+  String get historyMatchHeader => 'Cabeçalho';
+
+  @override
+  String historyZipExportSubtitle(int count) {
+    return '$count históricos (.zip)';
+  }
+
+  @override
+  String get historyExportTooLarge => 'A exportação excede o limite de tamanho';
+
+  @override
+  String get historyExportShareFallback => 'O arquivo é muito grande para salvar diretamente; abrindo Compartilhar';
+
+  @override
+  String get historyImportTooLarge => 'O arquivo excede o limite de tamanho';
+
+  @override
+  String get historyImportTooManyEntries => 'O arquivo contém muitas entradas de histórico';
+
+  @override
+  String get historyImportInvalidArchive => 'Arquivo inválido ou corrompido';
 }

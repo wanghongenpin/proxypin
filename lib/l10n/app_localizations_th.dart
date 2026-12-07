@@ -1493,4 +1493,44 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get filtered => 'Filtered';
+
+  @override
+  String get historySearchHint => 'ค้นหา (URL / เนื้อหา / ส่วนหัว / ชื่อ)';
+
+  @override
+  String historyMatchCount(int count) {
+    return 'พบ $count รายการ';
+  }
+
+  @override
+  String get historyNameMatch => 'ตรงกับชื่อ';
+
+  @override
+  String get historyMatchUrl => 'URL';
+
+  @override
+  String get historyMatchBody => 'เนื้อหา';
+
+  @override
+  String get historyMatchHeader => 'ส่วนหัว';
+
+  @override
+  String historyZipExportSubtitle(int count) {
+    return '$count ประวัติ (.zip)';
+  }
+
+  @override
+  String get historyExportTooLarge => 'การส่งออกมีขนาดเกินขีดจำกัด';
+
+  @override
+  String get historyExportShareFallback => 'ไฟล์มีขนาดใหญ่เกินกว่าจะบันทึกโดยตรง กำลังเปิดหน้าแชร์แทน';
+
+  @override
+  String get historyImportTooLarge => 'ไฟล์บีบอัดมีขนาดเกินขีดจำกัด';
+
+  @override
+  String get historyImportTooManyEntries => 'ไฟล์บีบอัดมีรายการประวัติมากเกินไป';
+
+  @override
+  String get historyImportInvalidArchive => 'ไฟล์บีบอัดไม่ถูกต้องหรือเสียหาย';
 }

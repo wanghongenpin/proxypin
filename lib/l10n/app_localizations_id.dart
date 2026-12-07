@@ -1495,4 +1495,44 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get filtered => 'Filtered';
+
+  @override
+  String get historySearchHint => 'Cari (URL / Body / Header / Nama)';
+
+  @override
+  String historyMatchCount(int count) {
+    return '$count cocok';
+  }
+
+  @override
+  String get historyNameMatch => 'Cocok nama';
+
+  @override
+  String get historyMatchUrl => 'URL';
+
+  @override
+  String get historyMatchBody => 'Body';
+
+  @override
+  String get historyMatchHeader => 'Header';
+
+  @override
+  String historyZipExportSubtitle(int count) {
+    return '$count riwayat (.zip)';
+  }
+
+  @override
+  String get historyExportTooLarge => 'Ekspor melebihi batas ukuran';
+
+  @override
+  String get historyExportShareFallback => 'File terlalu besar untuk disimpan langsung, membuka menu Bagikan';
+
+  @override
+  String get historyImportTooLarge => 'Arsip melebihi batas ukuran';
+
+  @override
+  String get historyImportTooManyEntries => 'Arsip berisi terlalu banyak entri riwayat';
+
+  @override
+  String get historyImportInvalidArchive => 'File arsip tidak valid atau rusak';
 }

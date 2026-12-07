@@ -276,5 +276,17 @@
   "statusPaused": "Pausado",
   "pause": "Pausar",
   "resume": "Retomar",
-  "overview": "Visão geral"
+  "overview": "Visão geral",
+  "historySearchHint": "Pesquisar (URL / Corpo / Cabeçalho / Nome)",
+  "historyMatchCount": "{count, plural, =1{1 correspondência} other{{count} correspondências}}",
+  "historyNameMatch": "Correspondência de nome",
+  "historyMatchUrl": "URL",
+  "historyMatchBody": "Corpo",
+  "historyMatchHeader": "Cabeçalho",
+  "historyZipExportSubtitle": "{count} históricos (.zip)",
+  "historyExportTooLarge": "A exportação excede o limite de tamanho",
+  "historyExportShareFallback": "O arquivo é muito grande para salvar diretamente; abrindo Compartilhar",
+  "historyImportTooLarge": "O arquivo excede o limite de tamanho",
+  "historyImportTooManyEntries": "O arquivo contém muitas entradas de histórico",
+  "historyImportInvalidArchive": "Arquivo inválido ou corrompido"
 }

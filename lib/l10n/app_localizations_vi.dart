@@ -1493,4 +1493,44 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get filtered => 'Filtered';
+
+  @override
+  String get historySearchHint => 'Tìm kiếm (URL / Nội dung / Tiêu đề / Tên)';
+
+  @override
+  String historyMatchCount(int count) {
+    return '$count kết quả khớp';
+  }
+
+  @override
+  String get historyNameMatch => 'Khớp tên';
+
+  @override
+  String get historyMatchUrl => 'URL';
+
+  @override
+  String get historyMatchBody => 'Nội dung';
+
+  @override
+  String get historyMatchHeader => 'Tiêu đề';
+
+  @override
+  String historyZipExportSubtitle(int count) {
+    return '$count lịch sử (.zip)';
+  }
+
+  @override
+  String get historyExportTooLarge => 'Tệp xuất vượt quá giới hạn kích thước';
+
+  @override
+  String get historyExportShareFallback => 'Tệp quá lớn để lưu trực tiếp, đang mở bảng Chia sẻ';
+
+  @override
+  String get historyImportTooLarge => 'Tệp lưu trữ vượt quá giới hạn kích thước';
+
+  @override
+  String get historyImportTooManyEntries => 'Tệp lưu trữ chứa quá nhiều mục lịch sử';
+
+  @override
+  String get historyImportInvalidArchive => 'Tệp lưu trữ không hợp lệ hoặc bị hỏng';
 }

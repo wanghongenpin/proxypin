@@ -1494,4 +1494,51 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get filtered => 'Filtered';
+
+  @override
+  String get historySearchHint => 'Buscar (URL / Cuerpo / Encabezado / Nombre)';
+
+  @override
+  String historyMatchCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count coincidencias',
+      one: '1 coincidencia',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get historyNameMatch => 'Coincidencia de nombre';
+
+  @override
+  String get historyMatchUrl => 'URL';
+
+  @override
+  String get historyMatchBody => 'Cuerpo';
+
+  @override
+  String get historyMatchHeader => 'Encabezado';
+
+  @override
+  String historyZipExportSubtitle(int count) {
+    return '$count historiales (.zip)';
+  }
+
+  @override
+  String get historyExportTooLarge => 'La exportación supera el límite de tamaño';
+
+  @override
+  String get historyExportShareFallback =>
+      'El archivo es demasiado grande para guardarlo directamente; se abrirá Compartir';
+
+  @override
+  String get historyImportTooLarge => 'El archivo supera el límite de tamaño';
+
+  @override
+  String get historyImportTooManyEntries => 'El archivo contiene demasiados historiales';
+
+  @override
+  String get historyImportInvalidArchive => 'Archivo comprimido no válido o dañado';
 }

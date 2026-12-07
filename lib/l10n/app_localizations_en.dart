@@ -1499,4 +1499,45 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get filtered => 'Filtered';
+
+  @override
+  String get historySearchHint => 'Search (URL / Body / Header / Name)';
+
+  @override
+  String historyMatchCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count matches', one: '1 match');
+    return '$_temp0';
+  }
+
+  @override
+  String get historyNameMatch => 'Name match';
+
+  @override
+  String get historyMatchUrl => 'URL';
+
+  @override
+  String get historyMatchBody => 'Body';
+
+  @override
+  String get historyMatchHeader => 'Header';
+
+  @override
+  String historyZipExportSubtitle(int count) {
+    return '$count histories (.zip)';
+  }
+
+  @override
+  String get historyExportTooLarge => 'Export exceeds size limit';
+
+  @override
+  String get historyExportShareFallback => 'File is too large for direct save, opening Share sheet instead';
+
+  @override
+  String get historyImportTooLarge => 'Archive exceeds size limit';
+
+  @override
+  String get historyImportTooManyEntries => 'Archive contains too many history entries';
+
+  @override
+  String get historyImportInvalidArchive => 'Invalid or corrupted archive file';
 }
