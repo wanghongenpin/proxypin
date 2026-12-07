@@ -1545,6 +1545,16 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get historyImportInvalidArchive => 'Arquivo inválido ou corrompido';
+
+  @override
+  String historyImportingProgress(int processed, int total) {
+    return 'A importar... ($processed/$total)';
+  }
+
+  @override
+  String historyExportingProgress(int processed, int total) {
+    return 'A exportar... ($processed/$total)';
+  }
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
@@ -2440,4 +2450,14 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get historyImportInvalidArchive => 'Arquivo inválido ou corrompido';
+
+  @override
+  String historyImportingProgress(int processed, int total) {
+    return 'Importando... ($processed/$total)';
+  }
+
+  @override
+  String historyExportingProgress(int processed, int total) {
+    return 'Exportando... ($processed/$total)';
+  }
 }

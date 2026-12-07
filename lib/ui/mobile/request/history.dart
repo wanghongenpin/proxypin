@@ -104,6 +104,7 @@ class _MobileHistoryState extends State<MobileHistory> {
   String _searchQuery = '';
   bool _isSearching = false;
   bool _isBusy = false;
+  StreamSubscription<({int count, Object? error, HistoryItem? singleItem})>? _importResultSub;
   Map<int, HistorySearchMatch> _searchMatches = {};
   String _lastCompletedQuery = '';
   Set<int> _lastCompletedMatchIds = {};
@@ -131,6 +132,20 @@ class _MobileHistoryState extends State<MobileHistory> {
       }
     });
     selectionController.selectedIds.addListener(_selectionListener);
+    HistoryStorage.taskStatusNotifier.addListener(_onTaskStatusChanged);
+    _importResultSub = HistoryStorage.onImportCompleted.listen((event) {
+      if (!mounted) return;
+      if (event.error != null) {
+        FlutterToastr.show('${localizations.importFailed} ${_localizeArchiveError(event.error!)}', context);
+      } else if (event.count <= 0) {
+        FlutterToastr.show(localizations.emptyData, context);
+      } else if (event.count == 1 && event.singleItem != null && _storage != null) {
+        toRequestsView(event.singleItem!, _storage!);
+        FlutterToastr.show(localizations.importSuccess, context);
+      } else {
+        FlutterToastr.show('${localizations.importSuccess} (${event.count})', context);
+      }
+    });
     storageInstance.then((storage) {
       _storage = storage;
       storage.addListener(_historyListener);
@@ -138,10 +153,18 @@ class _MobileHistoryState extends State<MobileHistory> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _openImportedHistoryIfNeeded());
   }
 
+  void _onTaskStatusChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   @override
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
+    HistoryStorage.taskStatusNotifier.removeListener(_onTaskStatusChanged);
+    _importResultSub?.cancel();
     selectionController.selectedIds.removeListener(_selectionListener);
     selectionController.clear();
     storageInstance.then((storage) => storage.removeListener(_historyListener));
@@ -375,10 +398,10 @@ class _MobileHistoryState extends State<MobileHistory> {
                   )
                 else
                   _buildSearchBar(storage),
-                if (_isSearching || _isBusy) const LinearProgressIndicator(minHeight: 2),
+                ..._buildTaskProgressWidgets(HistoryStorage.taskStatusNotifier.value),
                 Expanded(
                   child: children.isEmpty
-                      ? Center(child: Text(_isSearching ? '${localizations.search}...' : localizations.emptyData))
+                      ? Center(child: Text(_emptyStateText(HistoryStorage.taskStatusNotifier.value)))
                       : ListView.separated(
                           itemCount: children.length,
                           itemBuilder: (context, index) => children[index],
@@ -523,9 +546,53 @@ class _MobileHistoryState extends State<MobileHistory> {
     return (file: tempFile, isTemp: true);
   }
 
+  List<Widget> _buildTaskProgressWidgets(HistoryTaskStatus? taskStatus) {
+    final isBusy = _isBusy || taskStatus != null;
+    if (!_isSearching && !isBusy) {
+      return const [];
+    }
+    final statusLabel = _taskStatusLabel(taskStatus);
+    return [
+      LinearProgressIndicator(value: _isSearching ? null : taskStatus?.progress, minHeight: 2.5),
+      if (statusLabel != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(statusLabel, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.primary)),
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  String? _taskStatusLabel(HistoryTaskStatus? taskStatus) {
+    if (taskStatus == null) return null;
+    if (taskStatus.isImport) {
+      return taskStatus.total > 0
+          ? localizations.historyImportingProgress(taskStatus.processed, taskStatus.total)
+          : '${localizations.import}...';
+    }
+    return taskStatus.total > 0
+        ? localizations.historyExportingProgress(taskStatus.processed, taskStatus.total)
+        : '${localizations.export}...';
+  }
+
+  String _emptyStateText(HistoryTaskStatus? taskStatus) {
+    if (taskStatus != null && taskStatus.isImport) {
+      return _taskStatusLabel(taskStatus) ?? '${localizations.import}...';
+    }
+    if (_isSearching) {
+      return '${localizations.search}...';
+    }
+    return localizations.emptyData;
+  }
+
   //导入 har 或多条历史打包的 zip（全程基于本地文件路径流式处理，避免整包读入内存）
   Future<void> import(HistoryStorage storage) async {
-    if (_isBusy) return;
+    if (_isBusy || HistoryStorage.isTaskRunning) return;
     final files = await FilePicker.pickFiles(type: FileType.any);
     if (files.isEmpty || !mounted) {
       return;
@@ -555,25 +622,13 @@ class _MobileHistoryState extends State<MobileHistory> {
         }
       }
 
-      if (!mounted) return;
-      if (imported.isEmpty) {
-        FlutterToastr.show(localizations.emptyData, context);
-        return;
-      }
-
-      setState(() {
-        if (imported.length == 1) {
-          toRequestsView(imported.first, storage);
-          FlutterToastr.show(localizations.importSuccess, context);
-        } else {
-          FlutterToastr.show('${localizations.importSuccess} (${imported.length})', context);
-        }
-      });
+      HistoryStorage.notifyImportCompleted(
+        count: imported.length,
+        singleItem: imported.length == 1 ? imported.first : null,
+      );
     } catch (e, t) {
       logger.e("导入失败", error: e, stackTrace: t);
-      if (mounted) {
-        FlutterToastr.show('${localizations.importFailed} ${_localizeArchiveError(e)}', context);
-      }
+      HistoryStorage.notifyImportCompleted(count: 0, error: e);
     } finally {
       if (mounted) {
         setState(() => _isBusy = false);
@@ -722,7 +777,7 @@ class _MobileHistoryState extends State<MobileHistory> {
 
   //批量导出选中的历史记录（单条导出 .har，多条打包为 .zip 支持原样重新导入）
   Future<void> exportSelectedHistories() async {
-    if (_isBusy) return;
+    if (_isBusy || HistoryStorage.isTaskRunning) return;
     final selectedIds = selectionController.selectedIds.map(int.parse).toSet();
     if (selectedIds.isEmpty) {
       return;

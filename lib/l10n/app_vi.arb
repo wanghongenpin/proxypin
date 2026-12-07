@@ -289,5 +289,7 @@
   "historyExportShareFallback": "Tệp quá lớn để lưu trực tiếp, đang mở bảng Chia sẻ",
   "historyImportTooLarge": "Tệp lưu trữ vượt quá giới hạn kích thước",
   "historyImportTooManyEntries": "Tệp lưu trữ chứa quá nhiều mục lịch sử",
-  "historyImportInvalidArchive": "Tệp lưu trữ không hợp lệ hoặc bị hỏng"
+  "historyImportInvalidArchive": "Tệp lưu trữ không hợp lệ hoặc bị hỏng",
+  "historyImportingProgress": "Đang nhập... ({processed}/{total})",
+  "historyExportingProgress": "Đang xuất... ({processed}/{total})"
 }

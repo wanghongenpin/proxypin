@@ -555,5 +555,27 @@
   "historyExportShareFallback": "File is too large for direct save, opening Share sheet instead",
   "historyImportTooLarge": "Archive exceeds size limit",
   "historyImportTooManyEntries": "Archive contains too many history entries",
-  "historyImportInvalidArchive": "Invalid or corrupted archive file"
+  "historyImportInvalidArchive": "Invalid or corrupted archive file",
+  "historyImportingProgress": "Importing... ({processed}/{total})",
+  "@historyImportingProgress": {
+    "placeholders": {
+      "processed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "historyExportingProgress": "Exporting... ({processed}/{total})",
+  "@historyExportingProgress": {
+    "placeholders": {
+      "processed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  }
 }

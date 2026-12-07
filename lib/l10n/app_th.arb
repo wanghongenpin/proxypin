@@ -289,5 +289,7 @@
   "historyExportShareFallback": "ไฟล์มีขนาดใหญ่เกินกว่าจะบันทึกโดยตรง กำลังเปิดหน้าแชร์แทน",
   "historyImportTooLarge": "ไฟล์บีบอัดมีขนาดเกินขีดจำกัด",
   "historyImportTooManyEntries": "ไฟล์บีบอัดมีรายการประวัติมากเกินไป",
-  "historyImportInvalidArchive": "ไฟล์บีบอัดไม่ถูกต้องหรือเสียหาย"
+  "historyImportInvalidArchive": "ไฟล์บีบอัดไม่ถูกต้องหรือเสียหาย",
+  "historyImportingProgress": "กำลังนำเข้า... ({processed}/{total})",
+  "historyExportingProgress": "กำลังส่งออก... ({processed}/{total})"
 }

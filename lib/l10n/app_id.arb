@@ -289,5 +289,7 @@
   "historyExportShareFallback": "File terlalu besar untuk disimpan langsung, membuka menu Bagikan",
   "historyImportTooLarge": "Arsip melebihi batas ukuran",
   "historyImportTooManyEntries": "Arsip berisi terlalu banyak entri riwayat",
-  "historyImportInvalidArchive": "File arsip tidak valid atau rusak"
+  "historyImportInvalidArchive": "File arsip tidak valid atau rusak",
+  "historyImportingProgress": "Mengimpor... ({processed}/{total})",
+  "historyExportingProgress": "Mengekspor... ({processed}/{total})"
 }

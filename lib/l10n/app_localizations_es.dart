@@ -1541,4 +1541,14 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get historyImportInvalidArchive => 'Archivo comprimido no válido o dañado';
+
+  @override
+  String historyImportingProgress(int processed, int total) {
+    return 'Importando... ($processed/$total)';
+  }
+
+  @override
+  String historyExportingProgress(int processed, int total) {
+    return 'Exportando... ($processed/$total)';
+  }
 }

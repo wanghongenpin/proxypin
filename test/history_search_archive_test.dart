@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -317,13 +318,36 @@ void main() {
       expect(matches.first.matchCount, 1);
       expect(matches.first.matchLocation, HistoryMatchLocation.body);
 
-      // Streaming ZIP export + streaming ZIP import
+      // Streaming ZIP export + streaming ZIP import with live progress reporting
       final zipPath = '${tempDir.path}${Platform.pathSeparator}large_batch.zip';
-      await exportRawHistoriesZipToFile(specs, '1.4.1', zipPath);
+      final exportEvents = <List<int>>[];
+      final exportPort = ReceivePort();
+      final exportSub = exportPort.listen((msg) {
+        if (msg is List && msg.length == 2) {
+          exportEvents.add([msg[0] as int, msg[1] as int]);
+        }
+      });
+      await exportRawHistoriesZipToFile(specs, '1.4.1', zipPath, progressPort: exportPort.sendPort);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await exportSub.cancel();
+      exportPort.close();
+      expect(exportEvents.last, [4, 4]);
       expect(await File(zipPath).length(), greaterThan(0));
 
       final importDir = Directory('${tempDir.path}${Platform.pathSeparator}large_import');
-      final imported = await extractZipHistoriesToDir(zipPath, importDir.path);
+      final importEvents = <List<int>>[];
+      final importPort = ReceivePort();
+      final importSub = importPort.listen((msg) {
+        if (msg is List && msg.length == 2) {
+          importEvents.add([msg[0] as int, msg[1] as int]);
+        }
+      });
+      final imported = await extractZipHistoriesToDir(zipPath, importDir.path, progressPort: importPort.sendPort);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await importSub.cancel();
+      importPort.close();
+      expect(importEvents.first, [0, 4]);
+      expect(importEvents.last, [4, 4]);
       expect(imported.length, 4);
       for (int h = 0; h < 4; h++) {
         expect(imported[h].name, 'Large Session $h');

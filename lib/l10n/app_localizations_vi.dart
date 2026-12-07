@@ -1533,4 +1533,14 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get historyImportInvalidArchive => 'Tệp lưu trữ không hợp lệ hoặc bị hỏng';
+
+  @override
+  String historyImportingProgress(int processed, int total) {
+    return 'Đang nhập... ($processed/$total)';
+  }
+
+  @override
+  String historyExportingProgress(int processed, int total) {
+    return 'Đang xuất... ($processed/$total)';
+  }
 }

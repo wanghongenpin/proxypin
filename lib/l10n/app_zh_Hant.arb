@@ -444,5 +444,7 @@
   "historyExportShareFallback": "檔案過大，無法直接儲存，已改用分享面板",
   "historyImportTooLarge": "壓縮檔超出大小限制",
   "historyImportTooManyEntries": "壓縮檔包含過多歷史紀錄項目",
-  "historyImportInvalidArchive": "無效或已損毀的壓縮檔"
+  "historyImportInvalidArchive": "無效或已損毀的壓縮檔",
+  "historyImportingProgress": "正在匯入... ({processed}/{total})",
+  "historyExportingProgress": "正在匯出... ({processed}/{total})"
 }

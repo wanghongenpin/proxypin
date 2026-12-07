@@ -1535,4 +1535,14 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get historyImportInvalidArchive => 'File arsip tidak valid atau rusak';
+
+  @override
+  String historyImportingProgress(int processed, int total) {
+    return 'Mengimpor... ($processed/$total)';
+  }
+
+  @override
+  String historyExportingProgress(int processed, int total) {
+    return 'Mengekspor... ($processed/$total)';
+  }
 }

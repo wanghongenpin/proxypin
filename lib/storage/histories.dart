@@ -22,6 +22,7 @@ import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:date_format/date_format.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:proxypin/network/bin/configuration.dart';
 import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/network/util/logger.dart';
@@ -39,6 +40,21 @@ class HistoryStorage {
   static HistoryStorage? _instance;
   final File _storageFile;
   static final StreamController<HistoryItem> _remoteImportedController = StreamController<HistoryItem>.broadcast();
+
+  /// 跨页面共享的后台导入/导出实时进度状态（离开 History 页面再返回时仍可看到当前进度）
+  static final ValueNotifier<HistoryTaskStatus?> taskStatusNotifier = ValueNotifier<HistoryTaskStatus?>(null);
+
+  static final StreamController<({int count, Object? error, HistoryItem? singleItem})> _importResultController =
+      StreamController<({int count, Object? error, HistoryItem? singleItem})>.broadcast();
+
+  static Stream<({int count, Object? error, HistoryItem? singleItem})> get onImportCompleted =>
+      _importResultController.stream;
+
+  static bool get isTaskRunning => taskStatusNotifier.value != null;
+
+  static void notifyImportCompleted({required int count, Object? error, HistoryItem? singleItem}) {
+    _importResultController.add((count: count, error: error, singleItem: singleItem));
+  }
 
   HistoryStorage._internal(this._storageFile);
 
@@ -122,6 +138,22 @@ class HistoryStorage {
     _histories.add(historyItem);
     refresh();
     return historyItem;
+  }
+
+  /// 批量添加历史记录：仅在末尾统一写入一次 histories.json，避免大批量导入时重复序列化落盘。
+  Future<List<HistoryItem>> addHistoriesBatch(
+    List<({String name, File file, int requestLength, DateTime? createTime})> entries,
+  ) async {
+    if (entries.isEmpty) return const <HistoryItem>[];
+    final added = <HistoryItem>[];
+    for (final entry in entries) {
+      final size = await entry.file.length();
+      final item = HistoryItem(entry.name, entry.file.path, entry.requestLength, size, createTime: entry.createTime);
+      _histories.add(item);
+      added.add(item);
+    }
+    await refresh();
+    return added;
   }
 
   int getIndex(HistoryItem item) {
@@ -325,8 +357,35 @@ class HistoryStorage {
     ];
     final appVersion = AppConfiguration.version;
 
-    await Isolate.run(() => exportRawHistoriesZipToFile(specs, appVersion, outZipPath, maxTotalBytes: maxTotalBytes));
-    return File(outZipPath);
+    final progressPort = ReceivePort();
+    taskStatusNotifier.value = HistoryTaskStatus(isImport: false, processed: 0, total: specs.length);
+    final sub = progressPort.listen((message) {
+      if (message is List && message.length == 2 && message[0] is int && message[1] is int) {
+        taskStatusNotifier.value = HistoryTaskStatus(
+          isImport: false,
+          processed: message[0] as int,
+          total: message[1] as int,
+        );
+      }
+    });
+
+    try {
+      final sendPort = progressPort.sendPort;
+      await Isolate.run(
+        () => exportRawHistoriesZipToFile(
+          specs,
+          appVersion,
+          outZipPath,
+          maxTotalBytes: maxTotalBytes,
+          progressPort: sendPort,
+        ),
+      );
+      return File(outZipPath);
+    } finally {
+      await sub.cancel();
+      progressPort.close();
+      taskStatusNotifier.value = null;
+    }
   }
 
   /// 从本地 ZIP 路径流式批量导入历史记录（在后台 Isolate 直接落盘 .txt，主线程仅接收轻量元数据）。
@@ -338,20 +397,44 @@ class HistoryStorage {
     final homePath = await _homePath();
     await Directory(homePath).create(recursive: true);
 
-    final extracted = await Isolate.run(
-      () => extractZipHistoriesToDir(zipPath, homePath, maxArchiveBytes: maxArchiveBytes, maxEntries: maxEntries),
-    );
+    final progressPort = ReceivePort();
+    taskStatusNotifier.value = const HistoryTaskStatus(isImport: true);
+    final sub = progressPort.listen((message) {
+      if (message is List && message.length == 2 && message[0] is int && message[1] is int) {
+        taskStatusNotifier.value = HistoryTaskStatus(
+          isImport: true,
+          processed: message[0] as int,
+          total: message[1] as int,
+        );
+      }
+    });
 
-    final imported = <HistoryItem>[];
-    for (final entry in extracted) {
-      final name = entry.name.trim().isEmpty
-          ? formatDate(DateTime.now(), [mm, '-', d, ' ', HH, ':', nn, ':', ss])
-          : entry.name;
-      final createTime = entry.createTime != null ? DateTime.fromMillisecondsSinceEpoch(entry.createTime!) : null;
-      final item = await addHistory(name, File(entry.filePath), entry.count, createTime: createTime);
-      imported.add(item);
+    try {
+      final sendPort = progressPort.sendPort;
+      final extracted = await Isolate.run(
+        () => extractZipHistoriesToDir(
+          zipPath,
+          homePath,
+          maxArchiveBytes: maxArchiveBytes,
+          maxEntries: maxEntries,
+          progressPort: sendPort,
+        ),
+      );
+
+      final batchEntries = <({String name, File file, int requestLength, DateTime? createTime})>[];
+      for (final entry in extracted) {
+        final name = entry.name.trim().isEmpty
+            ? formatDate(DateTime.now(), [mm, '-', d, ' ', HH, ':', nn, ':', ss])
+            : entry.name;
+        final createTime = entry.createTime != null ? DateTime.fromMillisecondsSinceEpoch(entry.createTime!) : null;
+        batchEntries.add((name: name, file: File(entry.filePath), requestLength: entry.count, createTime: createTime));
+      }
+      return await addHistoriesBatch(batchEntries);
+    } finally {
+      await sub.cancel();
+      progressPort.close();
+      taskStatusNotifier.value = null;
     }
-    return imported;
   }
 
   /// 从本地 HAR 路径在后台 Isolate 解析并直接落盘导入单条历史记录。
@@ -363,13 +446,18 @@ class HistoryStorage {
     final homePath = await _homePath();
     await Directory(homePath).create(recursive: true);
 
-    final result = await Isolate.run(
-      () => extractHarFileToDir(harPath, homePath, fallbackName: fallbackName, maxBytes: maxBytes),
-    );
-    final name = result.name.trim().isEmpty
-        ? formatDate(DateTime.now(), [mm, '-', d, ' ', HH, ':', nn, ':', ss])
-        : result.name;
-    return addHistory(name, File(result.filePath), result.count);
+    taskStatusNotifier.value = const HistoryTaskStatus(isImport: true, processed: 0, total: 1);
+    try {
+      final result = await Isolate.run(
+        () => extractHarFileToDir(harPath, homePath, fallbackName: fallbackName, maxBytes: maxBytes),
+      );
+      final name = result.name.trim().isEmpty
+          ? formatDate(DateTime.now(), [mm, '-', d, ' ', HH, ':', nn, ':', ss])
+          : result.name;
+      return await addHistory(name, File(result.filePath), result.count);
+    } finally {
+      taskStatusNotifier.value = null;
+    }
   }
 
   /// 从 HAR 文本内容导入单条历史记录。
@@ -596,6 +684,17 @@ class HistoryItem {
 
 /// 历史搜索命中位置（由 UI 层按当前语言渲染，避免存储层硬编码文案）
 enum HistoryMatchLocation { url, body, header, name }
+
+/// 后台历史导入/导出任务的实时进度状态
+class HistoryTaskStatus {
+  final bool isImport;
+  final int processed;
+  final int total;
+
+  const HistoryTaskStatus({required this.isImport, this.processed = 0, this.total = 0});
+
+  double? get progress => total > 0 ? (processed / total).clamp(0.0, 1.0) : null;
+}
 
 /// 历史归档导入/导出错误码
 enum HistoryArchiveErrorCode { archiveTooLarge, tooManyEntries, exportTooLarge, invalidArchive, invalidHar }
@@ -862,6 +961,7 @@ Future<void> exportRawHistoriesZipToFile(
   String appVersion,
   String outZipPath, {
   int maxTotalBytes = HistoryStorage.maxExportBatchBytes,
+  SendPort? progressPort,
 }) async {
   int totalRawBytes = 0;
   for (final spec in specs) {
@@ -901,6 +1001,7 @@ Future<void> exportRawHistoriesZipToFile(
       }
 
       manifest.add({'file': entryFileName, 'name': spec.name, 'createTime': spec.createTime});
+      progressPort?.send([i + 1, specs.length]);
     }
 
     final manifestFile = File('${workDir.path}${Platform.pathSeparator}manifest.json');
@@ -1022,6 +1123,7 @@ Future<List<ExtractedHistoryMeta>> extractZipHistoriesToDir(
   String targetDir, {
   int maxArchiveBytes = HistoryStorage.maxImportArchiveBytes,
   int maxEntries = HistoryStorage.maxImportEntries,
+  SendPort? progressPort,
 }) async {
   final zipFile = File(zipPath);
   if (!await zipFile.exists()) {
@@ -1141,6 +1243,7 @@ Future<List<ExtractedHistoryMeta>> extractZipHistoriesToDir(
     }
 
     final results = <ExtractedHistoryMeta>[];
+    progressPort?.send([0, harEntries.length]);
     int baseStamp = DateTime.now().millisecondsSinceEpoch;
     for (int i = 0; i < harEntries.length; i++) {
       final entry = harEntries[i];
@@ -1157,6 +1260,7 @@ Future<List<ExtractedHistoryMeta>> extractZipHistoriesToDir(
       );
       createdTxtFiles.add(File(converted.filePath));
       results.add(converted);
+      progressPort?.send([i + 1, harEntries.length]);
 
       if (await entry.tempFile.exists()) {
         await entry.tempFile.delete();

@@ -510,5 +510,7 @@
   "historyExportShareFallback": "文件过大，无法直接保存，已改用分享面板",
   "historyImportTooLarge": "归档文件超出大小限制",
   "historyImportTooManyEntries": "归档包含的历史记录条目过多",
-  "historyImportInvalidArchive": "无效或已损坏的归档文件"
+  "historyImportInvalidArchive": "无效或已损坏的归档文件",
+  "historyImportingProgress": "正在导入... ({processed}/{total})",
+  "historyExportingProgress": "正在导出... ({processed}/{total})"
 }

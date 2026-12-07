@@ -3051,6 +3051,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Invalid or corrupted archive file'**
   String get historyImportInvalidArchive;
+
+  /// No description provided for @historyImportingProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Importing... ({processed}/{total})'**
+  String historyImportingProgress(int processed, int total);
+
+  /// No description provided for @historyExportingProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Exporting... ({processed}/{total})'**
+  String historyExportingProgress(int processed, int total);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

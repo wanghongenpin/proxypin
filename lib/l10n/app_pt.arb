@@ -22,6 +22,8 @@
   "historyExportShareFallback": "O ficheiro é demasiado grande para guardar diretamente; a abrir Partilhar",
   "historyImportTooLarge": "O arquivo excede o limite de tamanho",
   "historyImportTooManyEntries": "O arquivo contém demasiadas entradas de histórico",
-  "historyImportInvalidArchive": "Arquivo inválido ou corrompido"
+  "historyImportInvalidArchive": "Arquivo inválido ou corrompido",
+  "historyImportingProgress": "A importar... ({processed}/{total})",
+  "historyExportingProgress": "A exportar... ({processed}/{total})"
 }
 

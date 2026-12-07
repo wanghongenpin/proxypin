@@ -1533,4 +1533,14 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get historyImportInvalidArchive => 'ไฟล์บีบอัดไม่ถูกต้องหรือเสียหาย';
+
+  @override
+  String historyImportingProgress(int processed, int total) {
+    return 'กำลังนำเข้า... ($processed/$total)';
+  }
+
+  @override
+  String historyExportingProgress(int processed, int total) {
+    return 'กำลังส่งออก... ($processed/$total)';
+  }
 }

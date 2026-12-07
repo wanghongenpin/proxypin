@@ -1522,6 +1522,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get historyImportInvalidArchive => '无效或已损坏的归档文件';
+
+  @override
+  String historyImportingProgress(int processed, int total) {
+    return '正在导入... ($processed/$total)';
+  }
+
+  @override
+  String historyExportingProgress(int processed, int total) {
+    return '正在导出... ($processed/$total)';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -2853,4 +2863,14 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get historyImportInvalidArchive => '無效或已損毀的壓縮檔';
+
+  @override
+  String historyImportingProgress(int processed, int total) {
+    return '正在匯入... ($processed/$total)';
+  }
+
+  @override
+  String historyExportingProgress(int processed, int total) {
+    return '正在匯出... ($processed/$total)';
+  }
 }

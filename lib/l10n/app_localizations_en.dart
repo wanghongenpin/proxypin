@@ -1540,4 +1540,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get historyImportInvalidArchive => 'Invalid or corrupted archive file';
+
+  @override
+  String historyImportingProgress(int processed, int total) {
+    return 'Importing... ($processed/$total)';
+  }
+
+  @override
+  String historyExportingProgress(int processed, int total) {
+    return 'Exporting... ($processed/$total)';
+  }
 }
