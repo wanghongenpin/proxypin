@@ -851,8 +851,6 @@ Future<List<RawHistorySearchMatch>> searchHistorySpecs(List<HistorySearchSpec> s
 
 bool _isTrimByte(int b) => b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D || b == 0x2C;
 
-bool _isWhitespaceByte(int b) => b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D;
-
 /// 以 O(1) 内存将原始历史 .txt 流式包装为合法 HAR 1.2 文件，仅在末尾剥离多余逗号与空白。
 Future<void> _writeRawHistoryAsHarStream(String srcPath, String outPath, String name, String appVersion) async {
   final title = name.contains('ProxyPin') ? name : '[ProxyPin]$name';
@@ -887,7 +885,7 @@ Future<void> _writeRawHistoryAsHarStream(String srcPath, String outPath, String 
           if (chunk.length >= 3 && chunk[0] == 0xEF && chunk[1] == 0xBB && chunk[2] == 0xBF) {
             start = 3;
           }
-          while (start < chunk.length && _isWhitespaceByte(chunk[start])) {
+          while (start < chunk.length && _isTrimByte(chunk[start])) {
             start++;
           }
           if (start >= chunk.length) continue;
@@ -908,7 +906,8 @@ Future<void> _writeRawHistoryAsHarStream(String srcPath, String outPath, String 
         }
 
         if (trailing.isNotEmpty) {
-          sink.add(trailing);
+          // IOSink.add 会异步持有列表引用，必须在 clear 前拷贝快照，防止跨 64KB 块边界的逗号被清空
+          sink.add(Uint8List.fromList(trailing));
           trailing.clear();
         }
         sink.add(chunk.sublist(start, lastNonTrim + 1));
@@ -917,18 +916,8 @@ Future<void> _writeRawHistoryAsHarStream(String srcPath, String outPath, String 
         }
       }
 
-      if (trailing.isNotEmpty) {
-        int end = trailing.length;
-        while (end > 0 && _isWhitespaceByte(trailing[end - 1])) {
-          end--;
-        }
-        if (end > 0 && trailing[end - 1] == 0x2C) {
-          end--;
-        }
-        if (end > 0) {
-          sink.add(trailing.sublist(0, end));
-        }
-      }
+      // 文件末尾暂存的 trailing 仅含空白字符与末尾逗号，闭合 JSON 数组前直接丢弃即可
+      trailing.clear();
     }
 
     sink.write(']}}');
@@ -1154,7 +1143,12 @@ Future<ExtractedHistoryMeta> _convertHarFileToHistoryTxt(
     }
   }
 
-  final outFile = File('$targetDir${Platform.pathSeparator}$uniqueStamp.txt');
+  int stamp = uniqueStamp;
+  File outFile = File('$targetDir${Platform.pathSeparator}$stamp.txt');
+  while (await outFile.exists()) {
+    stamp++;
+    outFile = File('$targetDir${Platform.pathSeparator}$stamp.txt');
+  }
   final sink = outFile.openWrite();
   try {
     for (final entry in rawEntries) {

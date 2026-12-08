@@ -208,6 +208,63 @@ void main() {
       expect(secondContent, contains('https://shop.example.com/checkout'));
       expect(secondContent, contains('https://shop.example.com/receipt'));
     });
+
+    test('preserves commas and newlines landing on exact 64KB openRead chunk boundaries', () async {
+      // Build entry 1 so that an inner JSON comma between two headers sits at exact byte index 65535 (64KB - 1),
+      // and the trailing entry comma sits at exact byte index 131071 (128KB - 1).
+      const prefixBeforeFirstHeaderValue =
+          '{"startedDateTime":"2026-01-01T12:00:00.000Z","time":10,"request":{"method":"GET","url":"https://boundary.example.com/1","httpVersion":"HTTP/1.1","headers":[{"name":"X-Pad","value":"';
+      const middleBetweenHeaderAndBody =
+          '"},{"name":"X-Cache","value":"Hit"}]},"response":{"status":200,"statusText":"OK","httpVersion":"HTTP/1.1","headers":[],"content":{"size":0,"mimeType":"text/plain","text":"';
+      const suffixEntry1 = '"}}}';
+
+      // Byte index of the comma right after `{"name":"X-Pad","value":"..."}` is:
+      // prefixBeforeFirstHeaderValue.length + pad1Len + 2 (for `"}`). We want that index == 65535.
+      final pad1Len = 65535 - prefixBeforeFirstHeaderValue.length - 2;
+      expect(pad1Len, greaterThan(0));
+      final headerCommaPrefixLen = prefixBeforeFirstHeaderValue.length + pad1Len + 2;
+      expect(headerCommaPrefixLen, 65535);
+
+      // Next, we want the entry-separator comma `,` at the end of entry 1 to sit at exact byte index 131071 (2 * 65536 - 1).
+      final currentLenBeforeBodyPad =
+          prefixBeforeFirstHeaderValue.length + pad1Len + middleBetweenHeaderAndBody.length + suffixEntry1.length;
+      final pad2Len = 131071 - currentLenBeforeBodyPad;
+      expect(pad2Len, greaterThan(0));
+
+      final entry1Raw =
+          '$prefixBeforeFirstHeaderValue${'A' * pad1Len}$middleBetweenHeaderAndBody${'B' * pad2Len}$suffixEntry1,\n';
+      final entry2Raw = '${jsonEncode(_sampleHarEntry(url: 'https://boundary.example.com/2', responseBody: 'ok'))},\n';
+
+      final src = File('${tempDir.path}${Platform.pathSeparator}chunk_boundary.txt');
+      await src.writeAsString('$entry1Raw$entry2Raw', flush: true);
+
+      final rawBytes = await src.readAsBytes();
+      expect(rawBytes[65535], 0x2C); // Inner header comma at end of 1st 64KB chunk
+      expect(rawBytes[131071], 0x2C); // Entry-separator comma at end of 2nd 64KB chunk
+      expect(rawBytes[131072], 0x0A); // Newline at start of 3rd 64KB chunk
+
+      // 1) Single HAR streaming export + import
+      final outHar = File('${tempDir.path}${Platform.pathSeparator}boundary.har');
+      await exportRawHistoryHarToFile(src.path, outHar.path, 'Boundary Session', '1.4.1');
+      final decodedHar = jsonDecode(await outHar.readAsString()) as Map<String, dynamic>;
+      final harEntries = decodedHar['log']['entries'] as List;
+      expect(harEntries.length, 2);
+      expect((harEntries.first['request']['headers'] as List).length, 2);
+      expect(harEntries.first['request']['headers'][1]['name'], 'X-Cache');
+
+      // 2) Batch ZIP streaming export + import
+      final zipPath = '${tempDir.path}${Platform.pathSeparator}boundary.zip';
+      await exportRawHistoriesZipToFile(
+        [(filePath: src.path, name: 'Boundary Session', createTime: 1700000099000)],
+        '1.4.1',
+        zipPath,
+      );
+      final importDir = Directory('${tempDir.path}${Platform.pathSeparator}boundary_import');
+      final imported = await extractZipHistoriesToDir(zipPath, importDir.path);
+      expect(imported.length, 1);
+      expect(imported.first.count, 2);
+      expect(imported.first.name, 'Boundary Session');
+    });
   });
 
   group('Malformed, unsafe, and oversized archives', () {
