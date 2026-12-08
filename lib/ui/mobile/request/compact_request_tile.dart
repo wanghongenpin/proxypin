@@ -153,7 +153,7 @@ class CompactRequestTile extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w600,
                               height: 1.25,
                               color: highlightColor ?? (isRead ? mutedColor : primaryTextColor),
@@ -274,7 +274,7 @@ class CompactRequestTile extends StatelessWidget {
     required Color mutedColor,
   }) {
     final baseStyle = TextStyle(
-      fontSize: 12.5,
+      fontSize: 13,
       fontFamily: 'monospace',
       height: 1.26,
       color: highlightColor ?? (isRead ? mutedColor : primaryTextColor),
@@ -340,7 +340,7 @@ class CompactRequestTile extends StatelessWidget {
       spans.add(
         TextSpan(
           text: _cleanWrap('?$query'),
-          style: TextStyle(fontSize: 12, fontFamily: 'monospace', color: queryColor, fontWeight: FontWeight.w400),
+          style: TextStyle(fontSize: 12.5, fontFamily: 'monospace', color: queryColor, fontWeight: FontWeight.w400),
         ),
       );
     }
