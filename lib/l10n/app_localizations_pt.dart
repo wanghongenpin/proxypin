@@ -1499,6 +1499,18 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get filtered => 'Filtered';
+
+  @override
+  String get timeFormat => 'Formato da hora';
+
+  @override
+  String get timeFormatSubtitle => 'Exibição da hora das requisições (12h / 24h)';
+
+  @override
+  String get timeFormat24 => '24h';
+
+  @override
+  String get timeFormat12 => '12h';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
@@ -2348,4 +2360,16 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get overview => 'Visão geral';
+
+  @override
+  String get timeFormat => 'Formato da hora';
+
+  @override
+  String get timeFormatSubtitle => 'Exibição da hora das requisições (12h / 24h)';
+
+  @override
+  String get timeFormat24 => '24h';
+
+  @override
+  String get timeFormat12 => '12h';
 }
