@@ -9,9 +9,10 @@ import 'package:proxypin/network/util/cache.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/configuration.dart';
 
-/// Compact mobile request row preserving ProxyPin's native palette with a mostly
-/// monochrome hierarchy: anomalies (4xx/5xx, slow latency) and structural query
-/// strings stand out while method, 2xx/3xx status, type, and index stay neutral.
+/// Compact mobile request row preserving ProxyPin's native palette: methods carry
+/// semantic colors (read green / write amber / PUT blue / DELETE red, matching the
+/// desktop palette), while everything else stays monochrome except anomalies
+/// (4xx/5xx, slow latency), the selection tint and read-row dimming.
 class CompactRequestTile extends StatelessWidget {
   final int index;
   final HttpRequest request;
@@ -57,10 +58,10 @@ class CompactRequestTile extends StatelessWidget {
     final mutedColor = isDark ? DarkPalette.text3 : colorScheme.onSurfaceVariant.withValues(alpha: 0.72);
     final secondaryTextColor = isDark ? DarkPalette.text2 : colorScheme.onSurfaceVariant;
     final primaryTextColor = isDark ? DarkPalette.text1 : colorScheme.onSurface;
-    final neutralBadgeBg = isDark ? DarkPalette.countBg : colorScheme.surfaceContainerHighest;
+    // 浅色用中性 onSurface 低透明灰，避免 surfaceContainerHighest 带种子色偏色
+    final neutralBadgeBg = isDark ? DarkPalette.countBg : colorScheme.onSurface.withValues(alpha: 0.06);
     final errorColor = isDark ? DarkPalette.err : colorScheme.error;
     final warnColor = warnBadgeText(theme);
-    final queryAccent = isDark ? DarkPalette.put : colorScheme.primary;
 
     final uri = request.requestUri;
     final host = _extractHost(uri);
@@ -77,8 +78,8 @@ class CompactRequestTile extends StatelessWidget {
     final durationText = _resolveDuration();
 
     final isRowSelected = selected || (isSelectionMode && isChecked);
-    final methodCol = isRead ? mutedColor : secondaryTextColor;
-    final statusCol = _statusColor(mutedColor, secondaryTextColor, warnColor, errorColor);
+    final methodCol = isRead ? mutedColor : _methodColor(theme, secondaryTextColor, warnColor, errorColor);
+    final statusCol = _statusColor(mutedColor, primaryTextColor, warnColor, errorColor);
 
     return Directionality(
       textDirection: TextDirection.ltr,
@@ -103,42 +104,37 @@ class CompactRequestTile extends StatelessWidget {
                   ],
                   _buildAppBadge(neutralBadgeBg, mutedColor),
                   const SizedBox(width: 7),
-                  // Neutral method badge + status code column (colored only for 4xx/5xx errors)
+                  // Method (semantic color) + status code column: plain text, status colored only for 4xx/5xx
                   SizedBox(
                     width: 40,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(vertical: 1.2),
-                          decoration: BoxDecoration(color: neutralBadgeBg, borderRadius: BorderRadius.circular(3.5)),
-                          alignment: Alignment.center,
-                          child: Text(
-                            _methodLabel(),
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 10.2,
-                              fontWeight: FontWeight.w700,
-                              fontFamily: 'monospace',
-                              height: 1.15,
-                              color: methodCol,
-                            ),
+                        Text(
+                          _methodLabel(),
+                          maxLines: 1,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10.2,
+                            fontWeight: FontWeight.w600,
+                            fontFamily: 'monospace',
+                            height: 1.15,
+                            color: methodCol,
                           ),
                         ),
                         const SizedBox(height: 2.5),
-                        Center(
-                          child: Text(
-                            _statusLabel(),
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              fontFamily: 'monospace',
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                              height: 1.15,
-                              color: statusCol,
-                            ),
+                        Text(
+                          _statusLabel(),
+                          maxLines: 1,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            fontFamily: 'monospace',
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            height: 1.15,
+                            color: statusCol,
                           ),
                         ),
                       ],
@@ -171,7 +167,6 @@ class CompactRequestTile extends StatelessWidget {
                               primaryTextColor: primaryTextColor,
                               secondaryTextColor: secondaryTextColor,
                               mutedColor: mutedColor,
-                              queryAccent: queryAccent,
                             ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -236,16 +231,11 @@ class CompactRequestTile extends StatelessWidget {
                         maxLines: 1,
                         style: TextStyle(
                           fontSize: 11,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                           fontFamily: 'monospace',
                           fontFeatures: const [FontFeature.tabularFigures()],
                           height: 1.2,
-                          color: _durationColor(
-                            isRead ? mutedColor : primaryTextColor,
-                            mutedColor,
-                            warnColor,
-                            errorColor,
-                          ),
+                          color: _durationColor(mutedColor, mutedColor, warnColor, errorColor),
                         ),
                       ),
                       const SizedBox(height: 2.5),
@@ -282,10 +272,9 @@ class CompactRequestTile extends StatelessWidget {
     required Color primaryTextColor,
     required Color secondaryTextColor,
     required Color mutedColor,
-    required Color queryAccent,
   }) {
     final baseStyle = TextStyle(
-      fontSize: 11.5,
+      fontSize: 12.5,
       fontFamily: 'monospace',
       height: 1.26,
       color: highlightColor ?? (isRead ? mutedColor : primaryTextColor),
@@ -293,7 +282,7 @@ class CompactRequestTile extends StatelessWidget {
 
     if (request.protocolVersion == 'MQTT' || request.method == HttpMethod.connect) {
       return TextSpan(
-        style: baseStyle.copyWith(fontWeight: FontWeight.w600),
+        style: baseStyle.copyWith(fontWeight: FontWeight.w500),
         text: _cleanWrap(request.uri),
       );
     }
@@ -301,9 +290,10 @@ class CompactRequestTile extends StatelessWidget {
     final rawPath = _extractPath(uri);
     final query = (uri != null && uri.hasQuery) ? uri.query : '';
 
-    final dirColor = highlightColor ?? (isRead ? mutedColor : secondaryTextColor);
+    // 整条路径（目录/端点/query）统一主文本色，仅靠字重分层：端点 w500，其余 w400
+    final dirColor = highlightColor ?? (isRead ? mutedColor : primaryTextColor);
     final endpointColor = highlightColor ?? (isRead ? mutedColor : primaryTextColor);
-    final queryColor = highlightColor ?? (isRead ? mutedColor : queryAccent);
+    final queryColor = highlightColor ?? (isRead ? mutedColor : primaryTextColor);
 
     String dirPart = '';
     String endpointPart = rawPath;
@@ -322,7 +312,7 @@ class CompactRequestTile extends StatelessWidget {
       spans.add(
         TextSpan(
           text: _cleanWrap(dirPart),
-          style: TextStyle(color: dirColor, fontWeight: FontWeight.w600),
+          style: TextStyle(color: dirColor, fontWeight: FontWeight.w400),
         ),
       );
     }
@@ -330,7 +320,7 @@ class CompactRequestTile extends StatelessWidget {
     spans.add(
       TextSpan(
         text: endpointPart,
-        style: TextStyle(color: endpointColor, fontWeight: FontWeight.w600),
+        style: TextStyle(color: endpointColor, fontWeight: FontWeight.w500),
       ),
     );
 
@@ -350,7 +340,7 @@ class CompactRequestTile extends StatelessWidget {
       spans.add(
         TextSpan(
           text: _cleanWrap('?$query'),
-          style: TextStyle(fontSize: 11, fontFamily: 'monospace', color: queryColor, fontWeight: FontWeight.w400),
+          style: TextStyle(fontSize: 12, fontFamily: 'monospace', color: queryColor, fontWeight: FontWeight.w400),
         ),
       );
     }
@@ -445,6 +435,29 @@ class CompactRequestTile extends StatelessWidget {
     if (code == null || code == 0) return '—';
     if (code < 0) return 'ERR';
     return '$code';
+  }
+
+  /// 方法语义色：读=绿、写=琥珀、PUT 类=主色蓝、DELETE=错误红；MQTT/CONNECT 保持中性
+  Color _methodColor(ThemeData theme, Color neutralColor, Color warnColor, Color errorColor) {
+    switch (request.method) {
+      case HttpMethod.get:
+      case HttpMethod.head:
+      case HttpMethod.options:
+      case HttpMethod.trace:
+        return okColor(theme);
+      case HttpMethod.post:
+      case HttpMethod.patch:
+        return warnColor;
+      case HttpMethod.put:
+      case HttpMethod.propfind:
+      case HttpMethod.report:
+        return theme.colorScheme.primary;
+      case HttpMethod.delete:
+        return errorColor;
+      case HttpMethod.mqtt:
+      case HttpMethod.connect:
+        return neutralColor;
+    }
   }
 
   Color _statusColor(Color mutedColor, Color neutralColor, Color warnColor, Color errorColor) {

@@ -204,4 +204,54 @@ void main() {
     final richTexts = tester.widgetList<Text>(find.byType(Text)).map((t) => t.textSpan?.toPlainText() ?? t.data ?? '');
     expect(richTexts.any((s) => s.contains('02:05:09 PM')), isTrue);
   });
+
+  testWidgets('method labels use semantic colors and MQTT stays neutral', (tester) async {
+    final cache = ExpiringCache<String, Image>(const Duration(minutes: 1));
+
+    Future<void> pumpMethod(HttpMethod method, String url, {String? protocol}) async {
+      final req = HttpRequest(method, url, protocolVersion: protocol ?? 'HTTP/1.1');
+      req.requestTime = DateTime(2026, 1, 1, 14, 5, 9);
+      if (protocol == null) {
+        _buildResponse(req);
+      }
+      await tester.pumpWidget(
+        _wrapTile(
+          CompactRequestTile(
+            index: 1,
+            request: req,
+            response: req.response,
+            displayDomain: true,
+            selected: false,
+            isSelectionMode: false,
+            isChecked: false,
+            isRead: false,
+            highlightColor: null,
+            imageCache: cache,
+            onTap: () {},
+            onLongPressStart: (_) {},
+          ),
+        ),
+      );
+    }
+
+    await pumpMethod(HttpMethod.get, 'https://api.example.com/v1/users');
+    var ctx = tester.element(find.text('GET'));
+    expect(tester.widget<Text>(find.text('GET')).style?.color, okColor(Theme.of(ctx)));
+
+    await pumpMethod(HttpMethod.post, 'https://api.example.com/v1/orders');
+    ctx = tester.element(find.text('POST'));
+    expect(tester.widget<Text>(find.text('POST')).style?.color, warnBadgeText(Theme.of(ctx)));
+
+    await pumpMethod(HttpMethod.put, 'https://api.example.com/v1/settings');
+    ctx = tester.element(find.text('PUT'));
+    expect(tester.widget<Text>(find.text('PUT')).style?.color, Theme.of(ctx).colorScheme.primary);
+
+    await pumpMethod(HttpMethod.delete, 'https://api.example.com/v1/items/88');
+    ctx = tester.element(find.text('DEL'));
+    expect(tester.widget<Text>(find.text('DEL')).style?.color, Theme.of(ctx).colorScheme.error);
+
+    await pumpMethod(HttpMethod.mqtt, 'mqtt://broker.example.com/device', protocol: 'MQTT');
+    ctx = tester.element(find.text('MQTT'));
+    expect(tester.widget<Text>(find.text('MQTT')).style?.color, Theme.of(ctx).colorScheme.onSurfaceVariant);
+  });
 }
