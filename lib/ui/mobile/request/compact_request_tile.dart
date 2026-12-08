@@ -116,7 +116,7 @@ class CompactRequestTile extends StatelessWidget {
                           maxLines: 1,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 10.2,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
                             fontFamily: 'monospace',
                             height: 1.15,
@@ -129,7 +129,7 @@ class CompactRequestTile extends StatelessWidget {
                           maxLines: 1,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
                             fontFamily: 'monospace',
                             fontFeatures: const [FontFeature.tabularFigures()],
@@ -176,7 +176,7 @@ class CompactRequestTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           TextSpan(
-                            style: TextStyle(fontSize: 10.5, height: 1.2, color: secondaryTextColor),
+                            style: TextStyle(fontSize: 11, height: 1.2, color: secondaryTextColor),
                             children: [
                               if (displayDomain && host.isNotEmpty) ...[
                                 TextSpan(text: host),
@@ -188,7 +188,7 @@ class CompactRequestTile extends StatelessWidget {
                               if (typeLabel.isNotEmpty) ...[
                                 TextSpan(
                                   text: typeLabel,
-                                  style: const TextStyle(fontFamily: 'monospace', fontSize: 10.2),
+                                  style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
                                 ),
                                 TextSpan(
                                   text: ' · ',
@@ -201,7 +201,7 @@ class CompactRequestTile extends StatelessWidget {
                                   style: TextStyle(
                                     color: mutedColor,
                                     fontFamily: 'monospace',
-                                    fontSize: 10.2,
+                                    fontSize: 11,
                                     fontFeatures: const [FontFeature.tabularFigures()],
                                   ),
                                 ),
@@ -340,7 +340,7 @@ class CompactRequestTile extends StatelessWidget {
       spans.add(
         TextSpan(
           text: _cleanWrap('?$query'),
-          style: TextStyle(fontSize: 12.5, fontFamily: 'monospace', color: queryColor, fontWeight: FontWeight.w400),
+          style: TextStyle(fontSize: 13, fontFamily: 'monospace', color: queryColor, fontWeight: FontWeight.w400),
         ),
       );
     }
