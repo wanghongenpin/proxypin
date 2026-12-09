@@ -529,5 +529,9 @@
   "pinnedDragSort": "Pinned (drag to reorder)",
   "pinToolsHint": "All tools (tap + to pin to toolbar)",
   "image": "Image",
-  "filtered": "Filtered"
+  "filtered": "Filtered",
+  "timeFormat": "Time Format",
+  "timeFormatSubtitle": "Request timestamp display (12h / 24h)",
+  "timeFormat24": "24h",
+  "timeFormat12": "12h"
 }

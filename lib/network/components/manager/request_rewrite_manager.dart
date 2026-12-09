@@ -195,12 +195,12 @@ class RequestRewriteManager {
     return RequestRewriteRule(type: type, url: url);
   }
 
-  RequestRewriteRule? getRewriteRule(String? url, List<RuleType> types) {
+  RequestRewriteRule? getRewriteRule(String? url, List<RuleType> types, {HttpMethod? method}) {
     if (url == null || !enabled) {
       return null;
     }
     for (var rule in rules) {
-      if (rule.match(url) && types.contains(rule.type)) {
+      if (rule.match(url, method: method) && types.contains(rule.type)) {
         return rule;
       }
     }

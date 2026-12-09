@@ -1493,4 +1493,16 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get filtered => 'Filtered';
+
+  @override
+  String get timeFormat => 'รูปแบบเวลา';
+
+  @override
+  String get timeFormatSubtitle => 'การแสดงเวลาคำขอ (12 ชม. / 24 ชม.)';
+
+  @override
+  String get timeFormat24 => '24 ชม.';
+
+  @override
+  String get timeFormat12 => '12 ชม.';
 }

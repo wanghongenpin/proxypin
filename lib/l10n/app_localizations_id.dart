@@ -1495,4 +1495,16 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get filtered => 'Filtered';
+
+  @override
+  String get timeFormat => 'Format Waktu';
+
+  @override
+  String get timeFormatSubtitle => 'Tampilan waktu permintaan (12 jam / 24 jam)';
+
+  @override
+  String get timeFormat24 => '24j';
+
+  @override
+  String get timeFormat12 => '12j';
 }

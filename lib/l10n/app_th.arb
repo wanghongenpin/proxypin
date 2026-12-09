@@ -277,5 +277,9 @@
   "statusPaused": "หยุดชั่วคราว",
   "pause": "หยุดชั่วคราว",
   "resume": "ทำงานต่อ",
-  "overview": "ภาพรวม"
+  "overview": "ภาพรวม",
+  "timeFormat": "รูปแบบเวลา",
+  "timeFormatSubtitle": "การแสดงเวลาคำขอ (12 ชม. / 24 ชม.)",
+  "timeFormat24": "24 ชม.",
+  "timeFormat12": "12 ชม."
 }

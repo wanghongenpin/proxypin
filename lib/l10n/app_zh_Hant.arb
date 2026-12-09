@@ -432,5 +432,9 @@
   "pinnedDragSort": "已固定（拖曳排序）",
   "pinToolsHint": "全部功能（點 + 固定到工具欄）",
   "image": "圖片",
-  "filtered": "過濾"
+  "filtered": "過濾",
+  "timeFormat": "時間格式",
+  "timeFormatSubtitle": "請求列表時間顯示格式 (12小時 / 24小時)",
+  "timeFormat24": "24小時",
+  "timeFormat12": "12小時"
 }
