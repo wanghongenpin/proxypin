@@ -1,0 +1,7 @@
+- MCP server: customizable listen address, access-token protection, binary WebSocket support
+- Smoother Hex viewer; body tabs keep position; new formatted-text and CSS preview
+- History multi-select and select-all for batch management
+- New AMOLED black theme
+- Long cookie names wrap automatically; better search
+- Fixed system proxy reset in Android window mode and other stability issues
+- More UI languages
