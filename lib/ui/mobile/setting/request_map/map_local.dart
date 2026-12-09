@@ -23,23 +23,19 @@ import 'package:proxypin/network/components/manager/request_map_manager.dart';
 import 'package:proxypin/network/components/manager/rewrite_rule.dart';
 import 'package:proxypin/ui/component/state_component.dart';
 
-import '../../../component/utils.dart';
-
 /// 重写替换
 /// @author wanghongen
 /// 2023/10/8
 class MobileMapLocal extends StatefulWidget {
   final RequestMapItem? item;
-  final ScrollController? scrollController;
-  final ValueChanged<bool>? onBodyFocusChanged;
 
-  const MobileMapLocal({super.key, this.item, this.scrollController, this.onBodyFocusChanged});
+  const MobileMapLocal({super.key, this.item});
 
   @override
   State<MobileMapLocal> createState() => MobileMapLocaleState();
 }
 
-class MobileMapLocaleState extends State<MobileMapLocal> {
+class MobileMapLocaleState extends State<MobileMapLocal> with SingleTickerProviderStateMixin {
   final _headerKey = GlobalKey<HeadersState>();
   final bodyTextController = TextEditingController();
 
@@ -47,7 +43,8 @@ class MobileMapLocaleState extends State<MobileMapLocal> {
   Rxn<String> bodyFile = Rxn<String>();
   TextEditingController statusCodeController = TextEditingController(text: '200');
 
-  late ScrollController? bodyScrollController;
+  late final TabController _tabController;
+  int _lastTabIndex = 2;
 
   AppLocalizations get localizations => AppLocalizations.of(context)!;
 
@@ -55,14 +52,32 @@ class MobileMapLocaleState extends State<MobileMapLocal> {
   initState() {
     super.initState();
     initItem(widget.item);
-    bodyScrollController = trackingScroll(widget.scrollController);
+    _tabController = TabController(length: 3, initialIndex: _lastTabIndex, vsync: this);
+    _tabController.addListener(_onTabChanged);
+    _tabController.animation?.addListener(_onTabAnimationChanged);
+  }
+
+  void _onTabChanged() {
+    if (_tabController.index != _lastTabIndex) {
+      _lastTabIndex = _tabController.index;
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+  }
+
+  void _onTabAnimationChanged() {
+    final value = _tabController.animation?.value ?? _lastTabIndex.toDouble();
+    if ((value - _lastTabIndex).abs() > 0.25) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
   }
 
   @override
   dispose() {
+    _tabController.animation?.removeListener(_onTabAnimationChanged);
+    _tabController.removeListener(_onTabChanged);
+    _tabController.dispose();
     bodyTextController.dispose();
     statusCodeController.dispose();
-    bodyScrollController?.dispose();
     super.dispose();
   }
 
@@ -98,23 +113,24 @@ class MobileMapLocaleState extends State<MobileMapLocal> {
   Widget build(BuildContext context) {
     List<String> tabs = [localizations.statusCode, localizations.responseHeader, localizations.responseBody];
 
-    return DefaultTabController(
-        length: tabs.length,
-        initialIndex: tabs.length - 1,
-        child: Scaffold(
-          appBar: tabBar(tabs),
-          body: TabBarView(children: [
-            KeepAliveWrapper(child: statusCodeEdit()),
-            KeepAliveWrapper(child: headers()),
-            KeepAliveWrapper(child: body())
-          ]),
-        ));
+    return Scaffold(
+      appBar: tabBar(tabs),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          KeepAliveWrapper(child: statusCodeEdit()),
+          KeepAliveWrapper(child: headers()),
+          KeepAliveWrapper(child: body()),
+        ],
+      ),
+    );
   }
 
   //tabBar
   TabBar tabBar(List<String> tabs) {
     return TabBar(
-        onTap: (_) => FocusScope.of(context).unfocus(),
+        controller: _tabController,
+        onTap: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         tabs: tabs
             .map((label) => Tab(
                   height: 38,
@@ -132,7 +148,7 @@ class MobileMapLocaleState extends State<MobileMapLocal> {
             const SizedBox(width: 5),
             Text("${localizations.type}: "),
             SizedBox(
-                width: 90,
+                width: 110,
                 child: DropdownButtonFormField<String>(
                     initialValue: bodyType.value,
                     focusColor: Colors.transparent,
@@ -153,57 +169,52 @@ class MobileMapLocaleState extends State<MobileMapLocal> {
           const SizedBox(height: 8),
           Expanded(
             child: bodyType.value == ReplaceBodyType.file.name
-                ? Align(alignment: Alignment.topCenter, child: fileBodyEdit())
-                : Focus(
-                    canRequestFocus: false,
-                    skipTraversal: true,
-                    onFocusChange: widget.onBodyFocusChanged,
-                    child: TextFormField(
-                        controller: bodyTextController,
-                        scrollPhysics: const ClampingScrollPhysics(),
-                        style: const TextStyle(fontSize: 14),
-                        expands: true,
-                        minLines: null,
-                        maxLines: null,
-                        textAlignVertical: TextAlignVertical.top,
-                        decoration: decoration(localizations.replaceBodyWith,
-                            hintText: '${localizations.example} {"code":"200","data":{}}')),
-                  ),
+                ? SingleChildScrollView(child: fileBodyEdit())
+                : TextFormField(
+                    controller: bodyTextController,
+                    scrollPhysics: const ClampingScrollPhysics(),
+                    style: const TextStyle(fontSize: 14),
+                    expands: true,
+                    minLines: null,
+                    maxLines: null,
+                    textAlignVertical: TextAlignVertical.top,
+                    decoration: decoration(localizations.replaceBodyWith,
+                        hintText: '${localizations.example} {"code":"200","data":{}}')),
           ),
         ]));
   }
 
   Widget fileBodyEdit() {
     //选择文件  删除
-    return Obx(() => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-              child: bodyFile.value == null
-                  ? Container(height: 50)
-                  : Container(
-                      padding: const EdgeInsets.all(5),
-                      foregroundDecoration:
-                          BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.primary, width: 1)),
-                      child: Text(bodyFile.value ?? ''))),
-          const SizedBox(width: 10),
-          FilledButton(
-              onPressed: () async {
-                final picked = await FilePicker.pickFile();
-                String? path = picked?.path;
+    return Obx(() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const SizedBox(height: 5),
+          Wrap(alignment: WrapAlignment.spaceEvenly, spacing: 10, runSpacing: 8, children: [
+            FilledButton(
+                onPressed: () async {
+                  final picked = await FilePicker.pickFile();
+                  String? path = picked?.path;
 
-                if (path == null) {
-                  return;
-                }
-                bodyFile.value = path;
-              },
-              child: Text(localizations.selectFile, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500))),
-          const SizedBox(width: 10),
-          FilledButton(
-              onPressed: () {
-                setState(() {
-                  bodyFile.value = null;
-                });
-              },
-              child: Text(localizations.delete, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500))),
+                  if (path == null) {
+                    return;
+                  }
+                  bodyFile.value = path;
+                },
+                child: Text(localizations.selectFile, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500))),
+            FilledButton(
+                onPressed: () {
+                  setState(() {
+                    bodyFile.value = null;
+                  });
+                },
+                child: Text(localizations.delete, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500))),
+          ]),
+          const SizedBox(height: 10),
+          if (bodyFile.value != null)
+            Container(
+                padding: const EdgeInsets.all(8),
+                foregroundDecoration:
+                    BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.primary, width: 1)),
+                child: Text(bodyFile.value ?? '')),
         ]));
   }
 
@@ -232,7 +243,7 @@ class MobileMapLocaleState extends State<MobileMapLocal> {
   }
 
   Widget statusCodeEdit() {
-    return Container(
+    return SingleChildScrollView(
         padding: const EdgeInsets.all(10),
         child: Column(children: [
           Row(crossAxisAlignment: CrossAxisAlignment.center, children: [

@@ -27,6 +27,7 @@ import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/network/components/manager/rewrite_rule.dart';
 import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/ui/component/widgets.dart';
+import 'package:proxypin/ui/mobile/setting/rule_editor_layout.dart';
 import 'package:proxypin/utils/lang.dart';
 import 'package:re_highlight/languages/json.dart';
 
@@ -118,7 +119,8 @@ class RewriteUpdateEdit extends StatefulWidget {
 
 class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
   late RewriteType rewriteType;
-  GlobalKey formKey = GlobalKey<FormState>();
+  final GlobalKey<FormState> formKey = GlobalKey<FormState>();
+  final MobileRuleEditorController _editorController = MobileRuleEditorController();
   late RewriteItem rewriteItem;
 
   var keyController = TextEditingController();
@@ -158,6 +160,7 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
 
   @override
   void dispose() {
+    _editorController.dispose();
     keyController.dispose();
     valueController.dispose();
     _codeDataController.dispose();
@@ -188,13 +191,15 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
             centerTitle: true,
             title: Text(i18n.requestRewriteRule, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
             actions: [
+              MobileRuleEditorHideKeyboardButton(controller: _editorController),
               TextButton(
                   onPressed: () {
-                    if (!(formKey.currentState as FormState).validate()) {
+                    if (!(formKey.currentState?.validate() ?? false)) {
+                      _editorController.resetFocus();
                       FlutterToastr.show(i18n.cannotBeEmpty, context, position: FlutterToastr.center);
                       return;
                     }
-                    (formKey.currentState as FormState).save();
+                    formKey.currentState?.save();
                     rewriteItem.key = keyController.text;
                     rewriteItem.value = valueController.text;
                     rewriteItem.type = rewriteType;
@@ -204,9 +209,13 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
                   child: Text(i18n.confirm)),
               SizedBox(width: 5)
             ]),
-        body: Form(
+        body: MobileRuleEditorLayout(
+          controller: _editorController,
+          expandedPadding: const EdgeInsets.all(10),
+          collapsedPadding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+          header: Form(
             key: formKey,
-            child: ListView(padding: const EdgeInsets.all(10), children: [
+            child: Column(children: [
               Row(
                 children: [
                   Text(i18n.type),
@@ -214,6 +223,7 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
                   SizedBox(
                       width: 140,
                       child: DropdownButtonFormField<RewriteType>(
+                          isExpanded: true,
                           initialValue: rewriteType,
                           focusColor: Colors.transparent,
                           itemHeight: 48,
@@ -226,6 +236,7 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
                                       style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500))))
                               .toList(),
                           onChanged: (val) {
+                            _editorController.resetFocus();
                             setState(() {
                               rewriteType = val!;
                             });
@@ -260,42 +271,48 @@ class _RewriteUpdateAddState extends State<RewriteUpdateEdit> {
               const SizedBox(height: 15),
               textField(isUpdate ? i18n.replace : i18n.value, valueTips, controller: valueController),
               const SizedBox(height: 10),
-              Row(children: [
-                Align(
-                    alignment: Alignment.centerLeft, child: Text(i18n.testData, style: const TextStyle(fontSize: 14))),
-                const SizedBox(width: 10),
-                Obx(() => isMatch.value
-                    ? SizedBox()
-                    : Text(i18n.noChangesDetected, style: TextStyle(color: Colors.red, fontSize: 14))),
-                Expanded(child: SizedBox()),
-                IconButton(
-                  tooltip: 'JSON Format',
-                  icon: Icon(Icons.data_object,
-                      size: 20, color: jsonFormatted ? Theme.of(context).colorScheme.primary : null),
-                  onPressed: () {
-                    setState(() {
-                      jsonFormatted = !jsonFormatted;
-                      _codeDataController.text = jsonFormatted
-                          ? JSON.pretty(_codeDataController.text)
-                          : JSON.compact(_codeDataController.text);
-                    });
-                  },
+            ]),
+          ),
+          body: Column(children: [
+            Row(children: [
+              Align(
+                  alignment: Alignment.centerLeft, child: Text(i18n.testData, style: const TextStyle(fontSize: 14))),
+              const SizedBox(width: 10),
+              Obx(() => isMatch.value
+                  ? SizedBox()
+                  : Text(i18n.noChangesDetected, style: TextStyle(color: Colors.red, fontSize: 14))),
+              Expanded(child: SizedBox()),
+              IconButton(
+                tooltip: 'JSON Format',
+                icon: Icon(Icons.data_object,
+                    size: 20, color: jsonFormatted ? Theme.of(context).colorScheme.primary : null),
+                onPressed: () {
+                  setState(() {
+                    jsonFormatted = !jsonFormatted;
+                    _codeDataController.text = jsonFormatted
+                        ? JSON.pretty(_codeDataController.text)
+                        : JSON.compact(_codeDataController.text);
+                  });
+                },
+              ),
+              const SizedBox(width: 3),
+            ]),
+            const SizedBox(height: 5),
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor)),
+                child: CodeForge(
+                  controller: _codeDataController,
+                  language: isJsonText() ? langJson : null,
+                  selectionStyle: CodeSelectionStyle(cursorColor: Theme.of(context).colorScheme.primary),
+                  editorTheme: Theme.brightnessOf(context) == Brightness.dark ? atomOneDarkTheme : atomOneLightTheme,
+                  enableGuideLines: false,
+                  textStyle: const TextStyle(fontSize: 14),
                 ),
-                const SizedBox(width: 3),
-              ]),
-              const SizedBox(height: 5),
-              Container(
-                  height: MediaQuery.of(context).size.height * 0.45,
-                  decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor)),
-                  child: CodeForge(
-                    controller: _codeDataController,
-                    language: isJsonText() ? langJson : null,
-                    selectionStyle: CodeSelectionStyle(cursorColor: Theme.of(context).colorScheme.primary),
-                    editorTheme: Theme.brightnessOf(context) == Brightness.dark ? atomOneDarkTheme : atomOneLightTheme,
-                    enableGuideLines: false,
-                    textStyle: const TextStyle(fontSize: 14),
-                  )),
-            ])));
+              ),
+            ),
+          ]),
+        ));
   }
 
   //判断是否是json格式

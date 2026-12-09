@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright 2023 Hongen Wang All rights reserved.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -32,21 +32,20 @@ import 'package:re_highlight/languages/json.dart';
 class MobileRewriteReplace extends StatefulWidget {
   final RuleType ruleType;
   final List<RewriteItem>? items;
-  final ScrollController? scrollController;
-  final ValueChanged<bool>? onBodyFocusChanged;
 
-  const MobileRewriteReplace(
-      {super.key, this.items, required this.ruleType, this.scrollController, this.onBodyFocusChanged});
+  const MobileRewriteReplace({super.key, this.items, required this.ruleType});
 
   @override
   State<MobileRewriteReplace> createState() => RewriteReplaceState();
 }
 
-class RewriteReplaceState extends State<MobileRewriteReplace> {
+class RewriteReplaceState extends State<MobileRewriteReplace> with SingleTickerProviderStateMixin {
   final _headerKey = GlobalKey<HeadersState>();
   final bodyTextController = CodeForgeController();
   late FindController findController;
   VoidCallback? _bodyListener;
+  late final TabController _tabController;
+  int _lastTabIndex = 2;
 
   late RuleType ruleType;
   List<RewriteItem> items = [];
@@ -58,14 +57,35 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
     super.initState();
     initItems(widget.ruleType, widget.items);
     findController = FindController(bodyTextController);
+    _tabController = TabController(length: 3, initialIndex: _lastTabIndex, vsync: this);
+    _tabController.addListener(_onTabChanged);
+    _tabController.animation?.addListener(_onTabAnimationChanged);
+  }
+
+  void _onTabChanged() {
+    if (_tabController.index != _lastTabIndex) {
+      _lastTabIndex = _tabController.index;
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+  }
+
+  void _onTabAnimationChanged() {
+    final value = _tabController.animation?.value ?? _lastTabIndex.toDouble();
+    if ((value - _lastTabIndex).abs() > 0.25) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
   }
 
   @override
   void dispose() {
+    _tabController.animation?.removeListener(_onTabAnimationChanged);
+    _tabController.removeListener(_onTabChanged);
+    _tabController.dispose();
     if (_bodyListener != null) {
       bodyTextController.removeListener(_bodyListener!);
       _bodyListener = null;
     }
+    findController.dispose();
     bodyTextController.dispose();
     super.dispose();
   }
@@ -123,9 +143,9 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
   @override
   Widget build(BuildContext context) {
     if (ruleType == RuleType.redirect) {
-      return Align(
-        alignment: Alignment.topCenter,
-        child: Padding(padding: const EdgeInsets.only(top: 10, bottom: 10), child: redirectEdit(items.first)),
+      return SingleChildScrollView(
+        padding: const EdgeInsets.only(top: 10, bottom: 10),
+        child: redirectEdit(items.first),
       );
     }
 
@@ -135,17 +155,13 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
           ? [localizations.requestLine, localizations.requestHeader, localizations.requestBody]
           : [localizations.statusCode, localizations.responseHeader, localizations.responseBody];
 
-      return DefaultTabController(
-        length: tabs.length,
-        initialIndex: tabs.length - 1,
-        child: Scaffold(
-            appBar: tabBar(tabs),
-            body: TabBarView(children: [
-              KeepAliveWrapper(child: requestEdited ? requestLine() : statusCodeEdit()),
-              KeepAliveWrapper(child: headers()),
-              KeepAliveWrapper(child: body())
-            ])),
-      );
+      return Scaffold(
+          appBar: tabBar(tabs),
+          body: TabBarView(controller: _tabController, children: [
+            KeepAliveWrapper(child: requestEdited ? requestLine() : statusCodeEdit()),
+            KeepAliveWrapper(child: headers()),
+            KeepAliveWrapper(child: body())
+          ]));
     }
 
     return Container();
@@ -154,7 +170,8 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
   //tabBar
   TabBar tabBar(List<String> tabs) {
     return TabBar(
-        onTap: (_) => FocusScope.of(context).unfocus(),
+        controller: _tabController,
+        onTap: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         labelPadding: const EdgeInsets.symmetric(horizontal: 0),
         tabs: tabs
             .map((label) => Tab(
@@ -229,38 +246,32 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
       Expanded(
         child: rewriteItem.bodyType == ReplaceBodyType.file.name
             ? SingleChildScrollView(child: fileBodyEdit(rewriteItem))
-            : Focus(
-                canRequestFocus: false,
-                skipTraversal: true,
-                onFocusChange: widget.onBodyFocusChanged,
-                child: Container(
-                    decoration:
-                        BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.primary, width: 0.5)),
-                    child: Builder(builder: (context) {
-                      // ensure we update rewriteItem when editor text changes; remove previous listener to avoid duplicates
-                      if (_bodyListener != null) {
-                        bodyTextController.removeListener(_bodyListener!);
-                        _bodyListener = null;
-                      }
-                      _bodyListener = () {
-                        rewriteItem.body = bodyTextController.text;
-                      };
-                      bodyTextController.addListener(_bodyListener!);
+            : Container(
+                decoration:
+                    BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.primary, width: 0.5)),
+                child: Builder(builder: (context) {
+                  // ensure we update rewriteItem when editor text changes; remove previous listener to avoid duplicates
+                  if (_bodyListener != null) {
+                    bodyTextController.removeListener(_bodyListener!);
+                    _bodyListener = null;
+                  }
+                  _bodyListener = () {
+                    rewriteItem.body = bodyTextController.text;
+                  };
+                  bodyTextController.addListener(_bodyListener!);
 
-                      return CodeForge(
-                        controller: bodyTextController,
-                        findController: findController,
-                        lineWrap: true,
-                        language: isJsonText() ? langJson : null,
-                        enableGuideLines: false,
-                        selectionStyle: CodeSelectionStyle(cursorColor: Theme.of(context).colorScheme.primary),
-                        editorTheme:
-                            Theme.brightnessOf(context) == Brightness.dark ? atomOneDarkTheme : atomOneLightTheme,
-                        textStyle: const TextStyle(fontSize: 14),
-                        finderBuilder: (c, controller) => FindPanelView(controller: controller),
-                      );
-                    })),
-              ),
+                  return CodeForge(
+                    controller: bodyTextController,
+                    findController: findController,
+                    lineWrap: true,
+                    language: isJsonText() ? langJson : null,
+                    enableGuideLines: false,
+                    selectionStyle: CodeSelectionStyle(cursorColor: Theme.of(context).colorScheme.primary),
+                    editorTheme: Theme.brightnessOf(context) == Brightness.dark ? atomOneDarkTheme : atomOneLightTheme,
+                    textStyle: const TextStyle(fontSize: 14),
+                    finderBuilder: (c, controller) => FindPanelView(controller: controller),
+                  );
+                })),
       ),
     ]);
   }
@@ -326,7 +337,7 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
                   }))
         ]))
       ]),
-      Headers(headers: rewriteItem.headers, key: _headerKey, scrollController: widget.scrollController)
+      Headers(headers: rewriteItem.headers, key: _headerKey)
     ]);
   }
 
@@ -469,9 +480,8 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
 ///请求头
 class Headers extends StatefulWidget {
   final Map<String, dynamic>? headers;
-  final ScrollController? scrollController;
 
-  const Headers({super.key, this.headers, this.scrollController});
+  const Headers({super.key, this.headers});
 
   @override
   State<StatefulWidget> createState() {
