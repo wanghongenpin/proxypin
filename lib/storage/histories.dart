@@ -109,14 +109,14 @@ class HistoryStorage {
   /// 移动端通过 FilePicker.saveFile(bytes:) 直接保存时的安全内存上限（48MB）
   static const int maxDirectSaveBytes = 48 * 1024 * 1024;
 
-  /// 单次导入（ZIP / HAR）允许的压缩包及解压后总大小上限（300MB）
-  static const int maxImportArchiveBytes = 300 * 1024 * 1024;
+  /// 单次导入（ZIP / HAR）允许的压缩包及解压后总大小上限（320MB，为 300MB 原始数据留出 HAR 头部与 manifest 余量）
+  static const int maxImportArchiveBytes = 320 * 1024 * 1024;
 
-  /// 单个 HAR 文件解析时的大小上限（64MB），防止单个超大 JSON 在 jsonDecode 时触发 OOM
-  static const int maxSingleHarBytes = 64 * 1024 * 1024;
+  /// 单个 HAR 文件流式导入允许的大小上限（与归档上限对齐，保证导出的大会话均可原样导回）
+  static const int maxSingleHarBytes = maxImportArchiveBytes;
 
-  /// 单次 ZIP 导入允许的最大历史条目数
-  static const int maxImportEntries = 200;
+  /// 单次批量导出/导入 ZIP 允许的最大历史记录条数
+  static const int maxImportEntries = 1000;
 
   /// 后台 Isolate 批量搜索每批处理的文件数
   static const int searchBatchSize = 10;
@@ -762,13 +762,17 @@ bool _containsIgnoreCase(String text, String lowerQuery) {
   if (lowerQuery.isEmpty) return true;
   if (text.length < lowerQuery.length) return false;
   const chunkSize = 65536;
-  if (text.length <= chunkSize) {
+  if (text.length <= chunkSize || lowerQuery.length * 4 >= chunkSize) {
     return text.toLowerCase().contains(lowerQuery);
   }
   final overlap = lowerQuery.length - 1;
   int offset = 0;
   while (offset < text.length) {
-    final end = (offset + chunkSize) > text.length ? text.length : (offset + chunkSize);
+    int end = (offset + chunkSize) > text.length ? text.length : (offset + chunkSize);
+    // 避免在 UTF-16 代理对（高代理项 0xD800..0xDBFF）中间切分
+    if (end < text.length && (text.codeUnitAt(end - 1) & 0xFC00) == 0xD800) {
+      end++;
+    }
     if (text.substring(offset, end).toLowerCase().contains(lowerQuery)) {
       return true;
     }
@@ -849,9 +853,9 @@ Future<List<RawHistorySearchMatch>> searchHistorySpecs(List<HistorySearchSpec> s
   return results;
 }
 
-bool _isTrimByte(int b) => b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D || b == 0x2C;
-
-/// 以 O(1) 内存将原始历史 .txt 流式包装为合法 HAR 1.2 文件，仅在末尾剥离多余逗号与空白。
+/// 以流式逐行校验方式将原始历史 .txt 包装为合法 HAR 1.2 文件：
+/// - 逐行解析单条记录，自动跳过因并发写入或异常中断产生的残缺行，杜绝导出损坏 JSON；
+/// - 显式写入条目分隔逗号并按 512KB 周期性 flush，保证极低内存占用且彻底消除 64KB 块边界问题。
 Future<void> _writeRawHistoryAsHarStream(String srcPath, String outPath, String name, String appVersion) async {
   final title = name.contains('ProxyPin') ? name : '[ProxyPin]$name';
   final header = jsonEncode({
@@ -874,50 +878,48 @@ Future<void> _writeRawHistoryAsHarStream(String srcPath, String outPath, String 
 
     final srcFile = File(srcPath);
     if (await srcFile.exists()) {
-      bool sawContent = false;
-      final trailing = <int>[];
+      final lines = srcFile
+          .openRead()
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .transform(const LineSplitter());
+      bool isFirstLine = true;
+      int writtenEntries = 0;
+      int bytesSinceFlush = 0;
 
-      await for (final chunk in srcFile.openRead()) {
-        if (chunk.isEmpty) continue;
-        int start = 0;
-        if (!sawContent) {
-          // 跳过开头的 UTF-8 BOM 及空白字符
-          if (chunk.length >= 3 && chunk[0] == 0xEF && chunk[1] == 0xBB && chunk[2] == 0xBF) {
-            start = 3;
+      await for (final rawLine in lines) {
+        String line = rawLine;
+        if (isFirstLine) {
+          isFirstLine = false;
+          if (line.startsWith('\uFEFF')) {
+            line = line.substring(1);
           }
-          while (start < chunk.length && _isTrimByte(chunk[start])) {
-            start++;
-          }
-          if (start >= chunk.length) continue;
-          sawContent = true;
         }
-
-        int lastNonTrim = chunk.length - 1;
-        while (lastNonTrim >= start && _isTrimByte(chunk[lastNonTrim])) {
-          lastNonTrim--;
+        line = line.trim();
+        while (line.endsWith(',')) {
+          line = line.substring(0, line.length - 1).trimRight();
         }
+        if (line.isEmpty) continue;
 
-        if (lastNonTrim < start) {
-          // 整块均为空白或逗号，暂存至 trailing
-          for (int i = start; i < chunk.length; i++) {
-            trailing.add(chunk[i]);
-          }
+        // 校验单行是否为完整合法的 JSON 对象，跳过录制中尚未刷完或历史崩溃遗留的半截行
+        try {
+          final decoded = jsonDecode(line);
+          if (decoded is! Map) continue;
+        } catch (_) {
           continue;
         }
 
-        if (trailing.isNotEmpty) {
-          // IOSink.add 会异步持有列表引用，必须在 clear 前拷贝快照，防止跨 64KB 块边界的逗号被清空
-          sink.add(Uint8List.fromList(trailing));
-          trailing.clear();
+        if (writtenEntries > 0) {
+          sink.write(',\n');
+          bytesSinceFlush += 2;
         }
-        sink.add(chunk.sublist(start, lastNonTrim + 1));
-        for (int i = lastNonTrim + 1; i < chunk.length; i++) {
-          trailing.add(chunk[i]);
+        sink.write(line);
+        writtenEntries++;
+        bytesSinceFlush += line.length;
+        if (bytesSinceFlush >= 512 * 1024) {
+          bytesSinceFlush = 0;
+          await sink.flush();
         }
       }
-
-      // 文件末尾暂存的 trailing 仅含空白字符与末尾逗号，闭合 JSON 数组前直接丢弃即可
-      trailing.clear();
     }
 
     sink.write(']}}');
@@ -954,8 +956,15 @@ Future<void> exportRawHistoriesZipToFile(
   String appVersion,
   String outZipPath, {
   int maxTotalBytes = HistoryStorage.maxExportBatchBytes,
+  int maxEntries = HistoryStorage.maxImportEntries,
   SendPort? progressPort,
 }) async {
+  if (specs.length > maxEntries) {
+    throw HistoryArchiveException(
+      HistoryArchiveErrorCode.tooManyEntries,
+      'Selected histories exceed entry limit (${specs.length} > $maxEntries)',
+    );
+  }
   int totalRawBytes = 0;
   for (final spec in specs) {
     final f = File(spec.filePath);
@@ -1105,6 +1114,20 @@ class _BoundedOutputStream extends OutputStream {
   }
 }
 
+class _HarScope {
+  final bool isObject;
+  final bool isLogObject;
+  bool expectingKey;
+  String? currentKey;
+
+  _HarScope({required this.isObject, this.isLogObject = false}) : expectingKey = isObject;
+}
+
+bool _isJsonWs(int cu) => cu == 0x20 || cu == 0x09 || cu == 0x0A || cu == 0x0D;
+
+/// 流式解析 HAR 1.2 文件并逐条写入 .txt 历史文件：
+/// - 外层信封（version/creator/pages 等）保存在轻量缓冲区中由 jsonDecode 严格校验；
+/// - log.entries 数组内的每个请求对象逐条切片、单独 jsonDecode 校验并立即落盘释放，峰值内存仅为 O(单条请求)。
 Future<ExtractedHistoryMeta> _convertHarFileToHistoryTxt(
   File harFile,
   String targetDir,
@@ -1120,28 +1143,6 @@ Future<ExtractedHistoryMeta> _convertHarFileToHistoryTxt(
       'HAR file exceeds single-file limit ($fileLen > $maxHarBytes bytes)',
     );
   }
-  final Object? decoded;
-  try {
-    decoded = jsonDecode(await harFile.readAsString());
-  } catch (e) {
-    throw HistoryArchiveException(HistoryArchiveErrorCode.invalidHar, 'Invalid HAR JSON: $e');
-  }
-  if (decoded is! Map || decoded['log'] is! Map) {
-    throw const HistoryArchiveException(HistoryArchiveErrorCode.invalidHar, 'Missing HAR log object');
-  }
-  final log = decoded['log'] as Map;
-  final rawEntries = log['entries'];
-  if (rawEntries is! List) {
-    throw const HistoryArchiveException(HistoryArchiveErrorCode.invalidHar, 'Missing HAR entries list');
-  }
-
-  String name = (fallbackName != null && fallbackName.trim().isNotEmpty) ? fallbackName : '';
-  if (name.isEmpty) {
-    final pages = log['pages'] as List?;
-    if (pages?.isNotEmpty == true && pages!.first is Map && pages.first['title'] != null) {
-      name = pages.first['title'].toString();
-    }
-  }
 
   int stamp = uniqueStamp;
   File outFile = File('$targetDir${Platform.pathSeparator}$stamp.txt');
@@ -1149,18 +1150,283 @@ Future<ExtractedHistoryMeta> _convertHarFileToHistoryTxt(
     stamp++;
     outFile = File('$targetDir${Platform.pathSeparator}$stamp.txt');
   }
+
+  const maxEnvelopeChars = 4 * 1024 * 1024;
+  final envelopeBuffer = StringBuffer();
+  final entryBuffer = StringBuffer();
+  final keyBuffer = StringBuffer();
+  final stack = <_HarScope>[];
+
+  bool isFirstChunk = true;
+  bool inString = false;
+  bool stringEscape = false;
+  bool capturingKey = false;
+  bool keyHasEscape = false;
+
+  bool inEntriesArray = false;
+  // 0: 期待首条记录或 ']'；1: 条目刚结束，期待 ',' 或 ']'；2: 逗号后，期待下一条记录
+  int entriesPhase = 0;
+  bool capturingEntry = false;
+  int entryDepth = 0;
+  int entryCount = 0;
+  int bytesSinceFlush = 0;
+
   final sink = outFile.openWrite();
+  bool succeeded = false;
   try {
-    for (final entry in rawEntries) {
-      sink.write(jsonEncode(entry));
+    Future<void> flushCompletedEntry() async {
+      final Object? decodedEntry;
+      try {
+        decodedEntry = jsonDecode(entryBuffer.toString());
+      } catch (e) {
+        throw HistoryArchiveException(HistoryArchiveErrorCode.invalidHar, 'Invalid HAR entry JSON: $e');
+      }
+      if (decodedEntry is! Map) {
+        throw const HistoryArchiveException(HistoryArchiveErrorCode.invalidHar, 'HAR entry must be a JSON object');
+      }
+      entryBuffer.clear();
+      final encoded = jsonEncode(decodedEntry);
+      sink.write(encoded);
       sink.write(',\n');
+      entryCount++;
+      bytesSinceFlush += encoded.length + 2;
+      if (bytesSinceFlush >= 512 * 1024) {
+        bytesSinceFlush = 0;
+        await sink.flush();
+      }
     }
+
+    await for (String chunk in harFile.openRead().transform(utf8.decoder)) {
+      if (chunk.isEmpty) continue;
+      if (isFirstChunk) {
+        isFirstChunk = false;
+        if (chunk.startsWith('\uFEFF')) {
+          chunk = chunk.substring(1);
+          if (chunk.isEmpty) continue;
+        }
+      }
+
+      for (int i = 0; i < chunk.length; i++) {
+        final cu = chunk.codeUnitAt(i);
+
+        if (capturingEntry) {
+          entryBuffer.writeCharCode(cu);
+          if (entryBuffer.length > maxHarBytes) {
+            throw HistoryArchiveException(
+              HistoryArchiveErrorCode.archiveTooLarge,
+              'HAR entry exceeds limit ($maxHarBytes bytes)',
+            );
+          }
+          if (inString) {
+            if (stringEscape) {
+              stringEscape = false;
+            } else if (cu == 0x5C) {
+              stringEscape = true;
+            } else if (cu == 0x22) {
+              inString = false;
+            }
+          } else {
+            if (cu == 0x22) {
+              inString = true;
+            } else if (cu == 0x7B || cu == 0x5B) {
+              entryDepth++;
+            } else if (cu == 0x7D || cu == 0x5D) {
+              entryDepth--;
+              if (entryDepth == 0) {
+                capturingEntry = false;
+                entriesPhase = 1;
+                await flushCompletedEntry();
+              }
+            }
+          }
+          continue;
+        }
+
+        if (inEntriesArray) {
+          if (_isJsonWs(cu)) continue;
+          if (entriesPhase == 0) {
+            if (cu == 0x5D) {
+              inEntriesArray = false;
+              stack.removeLast();
+              envelopeBuffer.writeCharCode(cu);
+            } else if (cu == 0x7B) {
+              capturingEntry = true;
+              entryDepth = 1;
+              entryBuffer.clear();
+              entryBuffer.writeCharCode(cu);
+            } else {
+              throw const HistoryArchiveException(HistoryArchiveErrorCode.invalidHar, 'Invalid token in HAR entries');
+            }
+          } else if (entriesPhase == 1) {
+            if (cu == 0x2C) {
+              entriesPhase = 2;
+            } else if (cu == 0x5D) {
+              inEntriesArray = false;
+              stack.removeLast();
+              envelopeBuffer.writeCharCode(cu);
+            } else {
+              throw const HistoryArchiveException(
+                HistoryArchiveErrorCode.invalidHar,
+                'Expected comma or ] between HAR entries',
+              );
+            }
+          } else {
+            if (cu == 0x7B) {
+              capturingEntry = true;
+              entryDepth = 1;
+              entryBuffer.clear();
+              entryBuffer.writeCharCode(cu);
+            } else {
+              throw const HistoryArchiveException(
+                HistoryArchiveErrorCode.invalidHar,
+                'Expected JSON object after comma in HAR entries',
+              );
+            }
+          }
+          continue;
+        }
+
+        envelopeBuffer.writeCharCode(cu);
+        if (envelopeBuffer.length > maxEnvelopeChars) {
+          throw const HistoryArchiveException(HistoryArchiveErrorCode.invalidHar, 'HAR metadata envelope too large');
+        }
+
+        if (inString) {
+          if (stringEscape) {
+            stringEscape = false;
+            if (capturingKey && keyBuffer.length <= 64) {
+              keyBuffer.writeCharCode(cu);
+            }
+          } else if (cu == 0x5C) {
+            stringEscape = true;
+            if (capturingKey) {
+              keyHasEscape = true;
+              if (keyBuffer.length <= 64) {
+                keyBuffer.writeCharCode(cu);
+              }
+            }
+          } else if (cu == 0x22) {
+            inString = false;
+            if (capturingKey) {
+              capturingKey = false;
+              if (keyBuffer.length <= 64) {
+                final rawKey = keyBuffer.toString();
+                if (keyHasEscape) {
+                  try {
+                    stack.last.currentKey = jsonDecode('"$rawKey"') as String;
+                  } catch (_) {
+                    stack.last.currentKey = null;
+                  }
+                } else {
+                  stack.last.currentKey = rawKey;
+                }
+              } else {
+                stack.last.currentKey = null;
+              }
+              keyBuffer.clear();
+            }
+          } else if (capturingKey && keyBuffer.length <= 64) {
+            keyBuffer.writeCharCode(cu);
+          }
+          continue;
+        }
+
+        if (_isJsonWs(cu)) continue;
+
+        if (cu == 0x22) {
+          inString = true;
+          if (stack.isNotEmpty && stack.last.isObject && stack.last.expectingKey && stack.length <= 2) {
+            capturingKey = true;
+            keyHasEscape = false;
+            keyBuffer.clear();
+          } else if (stack.isNotEmpty && stack.last.isObject && !stack.last.expectingKey) {
+            stack.last.currentKey = null;
+          }
+        } else if (cu == 0x3A) {
+          if (stack.isNotEmpty && stack.last.isObject) {
+            stack.last.expectingKey = false;
+          }
+        } else if (cu == 0x2C) {
+          if (stack.isNotEmpty && stack.last.isObject) {
+            stack.last.expectingKey = true;
+            stack.last.currentKey = null;
+          }
+        } else if (cu == 0x7B) {
+          final isLog =
+              stack.length == 1 && stack.last.isObject && !stack.last.expectingKey && stack.last.currentKey == 'log';
+          if (stack.isNotEmpty && stack.last.isObject && !stack.last.expectingKey) {
+            stack.last.currentKey = null;
+          }
+          stack.add(_HarScope(isObject: true, isLogObject: isLog));
+        } else if (cu == 0x5B) {
+          final isEntries =
+              stack.length == 2 &&
+              stack.last.isLogObject &&
+              !stack.last.expectingKey &&
+              stack.last.currentKey == 'entries';
+          if (stack.isNotEmpty && stack.last.isObject && !stack.last.expectingKey) {
+            stack.last.currentKey = null;
+          }
+          stack.add(_HarScope(isObject: false));
+          if (isEntries) {
+            inEntriesArray = true;
+            entriesPhase = 0;
+          }
+        } else if (cu == 0x7D) {
+          if (stack.isEmpty || !stack.last.isObject) {
+            throw const HistoryArchiveException(HistoryArchiveErrorCode.invalidHar, 'Mismatched } in HAR JSON');
+          }
+          stack.removeLast();
+        } else if (cu == 0x5D) {
+          if (stack.isEmpty || stack.last.isObject) {
+            throw const HistoryArchiveException(HistoryArchiveErrorCode.invalidHar, 'Mismatched ] in HAR JSON');
+          }
+          stack.removeLast();
+        } else if (stack.isNotEmpty && stack.last.isObject && !stack.last.expectingKey) {
+          stack.last.currentKey = null;
+        }
+      }
+    }
+
+    if (inString || capturingEntry || inEntriesArray || stack.isNotEmpty) {
+      throw const HistoryArchiveException(HistoryArchiveErrorCode.invalidHar, 'Unexpected EOF in HAR JSON');
+    }
+
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(envelopeBuffer.toString());
+    } catch (e) {
+      throw HistoryArchiveException(HistoryArchiveErrorCode.invalidHar, 'Invalid HAR JSON: $e');
+    }
+    if (decoded is! Map || decoded['log'] is! Map) {
+      throw const HistoryArchiveException(HistoryArchiveErrorCode.invalidHar, 'Missing HAR log object');
+    }
+    final log = decoded['log'] as Map;
+    if (log['entries'] is! List) {
+      throw const HistoryArchiveException(HistoryArchiveErrorCode.invalidHar, 'Missing HAR entries list');
+    }
+
+    String name = (fallbackName != null && fallbackName.trim().isNotEmpty) ? fallbackName : '';
+    if (name.isEmpty) {
+      final pages = log['pages'] as List?;
+      if (pages?.isNotEmpty == true && pages!.first is Map && pages.first['title'] != null) {
+        name = pages.first['title'].toString();
+      }
+    }
+
     await sink.flush();
+    succeeded = true;
+    return (name: name, filePath: outFile.path, count: entryCount, createTime: createTime);
   } finally {
     await sink.close();
+    if (!succeeded) {
+      try {
+        if (await outFile.exists()) {
+          await outFile.delete();
+        }
+      } catch (_) {}
+    }
   }
-
-  return (name: name, filePath: outFile.path, count: rawEntries.length, createTime: createTime);
 }
 
 /// 将单个 HAR 文件解析并写入目标目录（后台 Isolate 或单元测试调用）。
@@ -1191,7 +1457,14 @@ Future<ExtractedHistoryMeta> extractHarFileToDir(
   );
 }
 
-/// 以磁盘流式方式解压 ZIP 并将每条 HAR 转换为目标目录中的 .txt 历史文件，
+bool _isMacOsMetadataEntry(String name) {
+  final normalized = name.replaceAll('\\', '/');
+  if (normalized.startsWith('__MACOSX/')) return true;
+  final baseName = normalized.split('/').last;
+  return baseName.startsWith('._');
+}
+
+/// 以磁盘流式方式解压 ZIP 并将每条 HAR 单趟实时转换为目标目录中的 .txt 历史文件（解压单条 -> 流式转写 -> 立即删除临时 HAR），
 /// 严格执行条目数、压缩/解压总大小、单文件大小与路径穿越校验；出错时自动清理所有临时及已生成的半成品文件。
 Future<List<ExtractedHistoryMeta>> extractZipHistoriesToDir(
   String zipPath,
@@ -1230,18 +1503,14 @@ Future<List<ExtractedHistoryMeta>> extractZipHistoriesToDir(
       throw const HistoryArchiveException(HistoryArchiveErrorCode.invalidArchive, 'Invalid or empty ZIP archive');
     }
 
-    if (archive.files.length > maxEntries + 5) {
+    if (archive.files.length > maxEntries * 3 + 32) {
       throw HistoryArchiveException(
         HistoryArchiveErrorCode.tooManyEntries,
         'Archive contains too many entries (${archive.files.length} > $maxEntries)',
       );
     }
 
-    int totalExtractedBytes = 0;
-    int harCount = 0;
-    final manifestMap = <String, Map<String, dynamic>>{};
-    final harEntries = <({String archiveName, File tempFile})>[];
-
+    int expectedHarTotal = 0;
     for (final file in archive.files) {
       if (!_isSafeArchiveEntryName(file.name)) {
         throw HistoryArchiveException(
@@ -1249,22 +1518,33 @@ Future<List<ExtractedHistoryMeta>> extractZipHistoriesToDir(
           'Unsafe archive entry path: ${file.name}',
         );
       }
-      if (!file.isFile) continue;
-
-      final lowerName = file.name.toLowerCase();
-      final isManifest = lowerName == 'manifest.json';
-      final isHar = lowerName.endsWith('.har');
-      if (!isManifest && !isHar) continue;
-
-      if (isHar) {
-        harCount++;
-        if (harCount > maxEntries) {
+      if (!file.isFile || _isMacOsMetadataEntry(file.name)) continue;
+      if (file.name.toLowerCase().endsWith('.har')) {
+        expectedHarTotal++;
+        if (expectedHarTotal > maxEntries) {
           throw HistoryArchiveException(
             HistoryArchiveErrorCode.tooManyEntries,
             'Archive exceeds maximum history entries ($maxEntries)',
           );
         }
       }
+    }
+
+    progressPort?.send([0, expectedHarTotal]);
+
+    int totalExtractedBytes = 0;
+    int processedHar = 0;
+    final int baseStamp = DateTime.now().millisecondsSinceEpoch;
+    final manifestMap = <String, Map<String, dynamic>>{};
+    final pendingResults = <({String archiveName, ExtractedHistoryMeta meta})>[];
+
+    for (final file in archive.files) {
+      if (!file.isFile || _isMacOsMetadataEntry(file.name)) continue;
+
+      final lowerName = file.name.toLowerCase();
+      final isManifest = lowerName == 'manifest.json';
+      final isHar = lowerName.endsWith('.har');
+      if (!isManifest && !isHar) continue;
 
       final remainingBudget = maxArchiveBytes - totalExtractedBytes;
       final entryByteLimit = isHar
@@ -1278,7 +1558,7 @@ Future<List<ExtractedHistoryMeta>> extractZipHistoriesToDir(
       }
 
       final tempFile = File(
-        '${workDir.path}${Platform.pathSeparator}entry_${harEntries.length}_${isManifest ? 'manifest.json' : 'item.har'}',
+        '${workDir.path}${Platform.pathSeparator}current_${isManifest ? 'manifest.json' : 'item.har'}',
       );
       final output = OutputFileStream(tempFile.path);
       final boundedOutput = _BoundedOutputStream(output, maxBytes: entryByteLimit);
@@ -1321,37 +1601,36 @@ Future<List<ExtractedHistoryMeta>> extractZipHistoriesToDir(
           await tempFile.delete();
         }
       } else {
-        harEntries.add((archiveName: file.name, tempFile: tempFile));
+        final converted = await _convertHarFileToHistoryTxt(
+          tempFile,
+          targetDir,
+          baseStamp + processedHar,
+          maxHarBytes: maxSingleHarBytes,
+        );
+        if (await tempFile.exists()) {
+          await tempFile.delete();
+        }
+        createdTxtFiles.add(File(converted.filePath));
+        pendingResults.add((archiveName: file.name, meta: converted));
+        processedHar++;
+        progressPort?.send([processedHar, expectedHarTotal]);
       }
     }
 
-    final results = <ExtractedHistoryMeta>[];
-    progressPort?.send([0, harEntries.length]);
-    int baseStamp = DateTime.now().millisecondsSinceEpoch;
-    for (int i = 0; i < harEntries.length; i++) {
-      final entry = harEntries[i];
-      final meta = manifestMap[entry.archiveName];
-      final manifestName = meta?['name']?.toString();
-      final manifestCreateTime = meta?['createTime'] is int ? meta!['createTime'] as int : null;
-
-      final converted = await _convertHarFileToHistoryTxt(
-        entry.tempFile,
-        targetDir,
-        baseStamp + i,
-        fallbackName: manifestName,
-        createTime: manifestCreateTime,
-        maxHarBytes: maxSingleHarBytes,
-      );
-      createdTxtFiles.add(File(converted.filePath));
-      results.add(converted);
-      progressPort?.send([i + 1, harEntries.length]);
-
-      if (await entry.tempFile.exists()) {
-        await entry.tempFile.delete();
-      }
-    }
-
-    return results;
+    return [
+      for (final item in pendingResults)
+        () {
+          final meta = manifestMap[item.archiveName];
+          final manifestName = meta?['name']?.toString();
+          final manifestCreateTime = meta?['createTime'] is int ? meta!['createTime'] as int : null;
+          return (
+            name: (manifestName != null && manifestName.trim().isNotEmpty) ? manifestName : item.meta.name,
+            filePath: item.meta.filePath,
+            count: item.meta.count,
+            createTime: manifestCreateTime ?? item.meta.createTime,
+          );
+        }(),
+    ];
   } catch (_) {
     for (final txt in createdTxtFiles) {
       try {

@@ -622,6 +622,11 @@ class _MobileHistoryState extends State<MobileHistory> {
         }
       }
 
+      if (imported.isNotEmpty && _searchQuery.isNotEmpty && mounted) {
+        _invalidateSearchCache();
+        _runHistorySearch(_searchQuery, storage);
+      }
+
       HistoryStorage.notifyImportCompleted(
         count: imported.length,
         singleItem: imported.length == 1 ? imported.first : null,
@@ -747,7 +752,10 @@ class _MobileHistoryState extends State<MobileHistory> {
             selectionController.toggle(id);
             return;
           }
-          toRequestsView(item, storage, initialSearchKeyword: _searchQuery.isNotEmpty ? _searchQuery : null);
+          final forwardKeyword = (_searchQuery.isNotEmpty && (searchMatch == null || searchMatch.matchCount > 0))
+              ? _searchQuery
+              : null;
+          toRequestsView(item, storage, initialSearchKeyword: forwardKeyword);
         },
       ),
     );
@@ -773,6 +781,35 @@ class _MobileHistoryState extends State<MobileHistory> {
           }
           Future.delayed(const Duration(seconds: 60), () => item.requests = null);
         });
+  }
+
+  Future<void> _cleanStaleExportTempFiles(Directory tempDir) async {
+    try {
+      final cutoff = DateTime.now().subtract(const Duration(minutes: 30));
+      await for (final entity in tempDir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final baseName = entity.uri.pathSegments.isEmpty ? '' : entity.uri.pathSegments.last;
+        if (!baseName.startsWith('ProxyPin_') || (!baseName.endsWith('.zip') && !baseName.endsWith('.har'))) {
+          continue;
+        }
+        final stat = await entity.stat();
+        if (stat.modified.isBefore(cutoff)) {
+          await entity.delete();
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _shareExportedFile(File file, {required String mimeType, required String fileName}) async {
+    Rect? shareOrigin;
+    if (await Platforms.isIpad() && mounted) {
+      final box = context.findRenderObject() as RenderBox?;
+      shareOrigin = box != null && box.hasSize
+          ? Rect.fromCenter(center: box.localToGlobal(box.size.center(Offset.zero)), width: 1, height: 1)
+          : const Rect.fromLTWH(0, 0, 1, 1);
+    }
+    final xFile = XFile(file.path, mimeType: mimeType, name: fileName);
+    await SharePlus.instance.share(ShareParams(files: [xFile], sharePositionOrigin: shareOrigin));
   }
 
   //批量导出选中的历史记录（单条导出 .har，多条打包为 .zip 支持原样重新导入）
@@ -830,6 +867,7 @@ class _MobileHistoryState extends State<MobileHistory> {
     File? tempFile;
     try {
       final tempDir = await getTemporaryDirectory();
+      await _cleanStaleExportTempFiles(tempDir);
       late final String fileName;
       late final String mimeType;
 
@@ -857,12 +895,15 @@ class _MobileHistoryState extends State<MobileHistory> {
       setState(() => _isBusy = false);
 
       if (mode == 'save') {
+        final exportTitle = localizations.export;
         if (Platforms.isDesktop()) {
-          final savedPath = await Platforms.saveFileAdaptive(dialogTitle: localizations.export, fileName: fileName);
-          if (savedPath != null && mounted) {
+          final savedPath = await Platforms.saveFileAdaptive(dialogTitle: exportTitle, fileName: fileName);
+          if (savedPath != null) {
             await tempFile.copy(savedPath);
-            selectionController.clear();
-            FlutterToastr.show(localizations.exportSuccess, context);
+            if (mounted) {
+              selectionController.clear();
+              FlutterToastr.show(localizations.exportSuccess, context);
+            }
           }
           try {
             if (await tempFile.exists()) await tempFile.delete();
@@ -874,15 +915,14 @@ class _MobileHistoryState extends State<MobileHistory> {
             if (mounted) {
               FlutterToastr.show(localizations.historyExportShareFallback, context, duration: 3);
             }
-            final xFile = XFile(tempFile.path, mimeType: mimeType, name: fileName);
-            await SharePlus.instance.share(ShareParams(files: [xFile]));
+            await _shareExportedFile(tempFile, mimeType: mimeType, fileName: fileName);
             if (mounted) {
               selectionController.clear();
             }
           } else {
             final bytes = await tempFile.readAsBytes();
             final savedPath = await FilePicker.saveFile(
-              dialogTitle: localizations.export,
+              dialogTitle: exportTitle,
               fileName: fileName,
               bytes: bytes,
             );
@@ -896,8 +936,7 @@ class _MobileHistoryState extends State<MobileHistory> {
           }
         }
       } else {
-        final xFile = XFile(tempFile.path, mimeType: mimeType, name: fileName);
-        await SharePlus.instance.share(ShareParams(files: [xFile]));
+        await _shareExportedFile(tempFile, mimeType: mimeType, fileName: fileName);
         if (mounted) {
           selectionController.clear();
         }
@@ -987,8 +1026,12 @@ class _MobileHistoryState extends State<MobileHistory> {
                   Navigator.of(context).pop();
                   setState(() {
                     item.name = name;
+                    _invalidateSearchCache();
                     storage.refresh();
                   });
+                  if (_searchQuery.isNotEmpty) {
+                    _runHistorySearch(_searchQuery, storage);
+                  }
                 },
               ),
             ],
@@ -1069,6 +1112,7 @@ class _HistoryRecordState extends State<HistoryRecord> {
   final MultiSelectController multiSelectController = MultiSelectController();
 
   late final ValueNotifier<bool> searchEnabled;
+  late final Future<List<HttpRequest>> _requestsFuture;
   bool _initialSearchApplied = false;
 
   AppLocalizations get localizations => AppLocalizations.of(context)!;
@@ -1077,6 +1121,7 @@ class _HistoryRecordState extends State<HistoryRecord> {
   void initState() {
     super.initState();
     searchEnabled = ValueNotifier(widget.initialSearchKeyword?.trim().isNotEmpty == true);
+    _requestsFuture = HistoryStorage.instance.then((storage) => storage.getRequests(widget.history));
   }
 
   @override
@@ -1143,7 +1188,7 @@ class _HistoryRecordState extends State<HistoryRecord> {
             )),
         body: futureWidget(
           loading: true,
-          HistoryStorage.instance.then((storage) => storage.getRequests(widget.history)),
+          _requestsFuture,
           (data) {
             if (!_initialSearchApplied && widget.initialSearchKeyword?.trim().isNotEmpty == true) {
               _initialSearchApplied = true;

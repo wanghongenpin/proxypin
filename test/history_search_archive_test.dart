@@ -265,6 +265,75 @@ void main() {
       expect(imported.first.count, 2);
       expect(imported.first.name, 'Boundary Session');
     });
+
+    test('skips crash-truncated lines, BOM, and multi-byte UTF-8 across 64KB boundaries cleanly', () async {
+      final valid1 = jsonEncode(
+        _sampleHarEntry(
+          url: 'https://utf8.example.com/1',
+          responseBody: '${'أ' * 22000}🔥مرحبا_你好_1', // > 64KB UTF-8 bytes with Arabic, Chinese, emoji
+        ),
+      );
+      const truncatedMidWriteLine = '{"startedDateTime":"2026-01-01T12:00:00Z","request":{"url":"https://cut.off';
+      final valid2 = jsonEncode(
+        _sampleHarEntry(url: 'https://utf8.example.com/2', responseBody: 'escaped \\"quote\\" and \\\\slash\\\\'),
+      );
+
+      final src = File('${tempDir.path}${Platform.pathSeparator}bom_truncated.txt');
+      await src.writeAsString('\uFEFF$valid1,\n\n$truncatedMidWriteLine\n$valid2,\n', flush: true);
+
+      final zipPath = '${tempDir.path}${Platform.pathSeparator}resilient.zip';
+      await exportRawHistoriesZipToFile(
+        [(filePath: src.path, name: 'Resilient UTF8', createTime: 1700000123000)],
+        '1.4.1',
+        zipPath,
+      );
+
+      final importDir = Directory('${tempDir.path}${Platform.pathSeparator}resilient_import');
+      final imported = await extractZipHistoriesToDir(zipPath, importDir.path);
+      expect(imported.length, 1);
+      expect(imported.first.count, 2);
+      final savedTxt = await File(imported.first.filePath).readAsString();
+      expect(savedTxt, contains('🔥مرحبا_你好_1'));
+      expect(savedTxt, contains('https://utf8.example.com/2'));
+      expect(savedTxt, isNot(contains('https://cut.off')));
+    });
+
+    test('streams pretty-printed external HAR with entries before pages and ignores macOS __MACOSX entries', () async {
+      final prettyHar = const JsonEncoder.withIndent('  ').convert({
+        'log': {
+          'version': '1.2',
+          'creator': {
+            'name': 'ExternalTool',
+            'entries': ['decoy_not_har_entries'],
+          },
+          'comment': 'entries decoy string with "quotes" and {braces}',
+          'entries': [
+            _sampleHarEntry(
+              url: 'https://external.example.com/pretty?x=1',
+              responseBody: '{"nested":[1,2,{"k":"v\\"escaped\\""}]}',
+            ),
+            _sampleHarEntry(url: 'https://external.example.com/pretty?x=2', responseBody: 'done'),
+          ],
+          'pages': [
+            {'title': 'Pretty External Title', 'id': 'page_1'},
+          ],
+        },
+      });
+
+      final archive = Archive()
+        ..addFile(ArchiveFile.bytes('__MACOSX/._01_external.har', [0x00, 0x05, 0x16, 0x07, 0xFF, 0xFE]))
+        ..addFile(ArchiveFile.bytes('sub/._01_external.har', [0x00, 0x05, 0x16, 0x07]))
+        ..addFile(ArchiveFile.string('sub/01_external.har', prettyHar));
+
+      final zipPath = '${tempDir.path}${Platform.pathSeparator}macos_external.zip';
+      await File(zipPath).writeAsBytes(ZipEncoder().encode(archive));
+
+      final importDir = Directory('${tempDir.path}${Platform.pathSeparator}macos_external_out');
+      final imported = await extractZipHistoriesToDir(zipPath, importDir.path);
+      expect(imported.length, 1);
+      expect(imported.first.name, 'Pretty External Title');
+      expect(imported.first.count, 2);
+    });
   });
 
   group('Malformed, unsafe, and oversized archives', () {
@@ -380,6 +449,10 @@ void main() {
       expect(matches.first.stableId, 6002);
       expect(matches.first.matchCount, 1);
       expect(matches.first.matchLocation, HistoryMatchLocation.body);
+
+      // Very large pasted query (>= 20KB) terminates cleanly without chunk-overlap loop
+      final hugeMiss = await searchHistorySpecs(searchSpecs, 'Q' * 20000);
+      expect(hugeMiss, isEmpty);
 
       // Streaming ZIP export + streaming ZIP import with live progress reporting
       final zipPath = '${tempDir.path}${Platform.pathSeparator}large_batch.zip';
