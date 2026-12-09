@@ -1501,6 +1501,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filtered => 'Filtered';
 
   @override
+  String get timeFormat => 'Time Format';
+
+  @override
+  String get timeFormatSubtitle => 'Request timestamp display (12h / 24h)';
+
+  @override
+  String get timeFormat24 => '24h';
+
+  @override
+  String get timeFormat12 => '12h';
+
+  @override
   String get historySearchHint => 'Search (URL / Body / Header / Name)';
 
   @override

@@ -1484,6 +1484,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get filtered => '过滤';
 
   @override
+  String get timeFormat => '时间格式';
+
+  @override
+  String get timeFormatSubtitle => '请求列表时间显示格式 (12小时 / 24小时)';
+
+  @override
+  String get timeFormat24 => '24小时';
+
+  @override
+  String get timeFormat12 => '12小时';
+
+  @override
   String get historySearchHint => '搜索 (URL / 请求响应体 / 请求头 / 名称)';
 
   @override
@@ -2823,6 +2835,18 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get filtered => '過濾';
+
+  @override
+  String get timeFormat => '時間格式';
+
+  @override
+  String get timeFormatSubtitle => '請求列表時間顯示格式 (12小時 / 24小時)';
+
+  @override
+  String get timeFormat24 => '24小時';
+
+  @override
+  String get timeFormat12 => '12小時';
 
   @override
   String get historySearchHint => '搜尋 (URL / 請求回應體 / 請求頭 / 名稱)';

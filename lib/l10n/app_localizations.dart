@@ -2980,6 +2980,30 @@ abstract class AppLocalizations {
   /// **'Filtered'**
   String get filtered;
 
+  /// No description provided for @timeFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Time Format'**
+  String get timeFormat;
+
+  /// No description provided for @timeFormatSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Request timestamp display (12h / 24h)'**
+  String get timeFormatSubtitle;
+
+  /// No description provided for @timeFormat24.
+  ///
+  /// In en, this message translates to:
+  /// **'24h'**
+  String get timeFormat24;
+
+  /// No description provided for @timeFormat12.
+  ///
+  /// In en, this message translates to:
+  /// **'12h'**
+  String get timeFormat12;
+
   /// No description provided for @historySearchHint.
   ///
   /// In en, this message translates to:

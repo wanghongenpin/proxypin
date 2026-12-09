@@ -530,6 +530,10 @@
   "pinToolsHint": "All tools (tap + to pin to toolbar)",
   "image": "Image",
   "filtered": "Filtered",
+  "timeFormat": "Time Format",
+  "timeFormatSubtitle": "Request timestamp display (12h / 24h)",
+  "timeFormat24": "24h",
+  "timeFormat12": "12h",
   "historySearchHint": "Search (URL / Body / Header / Name)",
   "historyMatchCount": "{count, plural, =1{1 match} other{{count} matches}}",
   "@historyMatchCount": {

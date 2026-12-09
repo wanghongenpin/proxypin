@@ -442,11 +442,7 @@ class HistoryStorage {
   }
 
   /// 从本地 HAR 路径在后台 Isolate 解析并直接落盘导入单条历史记录。
-  Future<HistoryItem> importHarFile(
-    String harPath, {
-    String? fallbackName,
-    int maxBytes = maxSingleHarBytes,
-  }) async {
+  Future<HistoryItem> importHarFile(String harPath, {String? fallbackName, int maxBytes = maxSingleHarBytes}) async {
     final homePath = await _homePath();
     await Directory(homePath).create(recursive: true);
 

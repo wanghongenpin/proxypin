@@ -57,10 +57,10 @@ class ThemeModel {
   ThemeModel({this.mode = ThemeMode.system, this.useMaterial3 = true, this.useAmoled = false});
 
   ThemeModel copy({ThemeMode? mode, bool? useMaterial3, bool? useAmoled}) => ThemeModel(
-        mode: mode ?? this.mode,
-        useMaterial3: useMaterial3 ?? this.useMaterial3,
-        useAmoled: useAmoled ?? this.useAmoled,
-      );
+    mode: mode ?? this.mode,
+    useMaterial3: useMaterial3 ?? this.useMaterial3,
+    useAmoled: useAmoled ?? this.useAmoled,
+  );
 
   Color get themeColor => ColorMapping.colors[color] ?? Colors.blue;
 }
@@ -96,6 +96,9 @@ class AppConfiguration {
 
   /// 清空抓包前确认
   bool clearConfirm = false;
+
+  /// 是否使用 12 小时制（AM/PM）显示请求时间
+  bool _use12HourFormat = false;
 
   //桌面window大小
   Size? windowSize;
@@ -207,6 +210,15 @@ class AppConfiguration {
     flushConfig();
   }
 
+  bool get use12HourFormat => _use12HourFormat;
+
+  set use12HourFormat(bool value) {
+    if (value == _use12HourFormat) return;
+    _use12HourFormat = value;
+    globalChange.value = !globalChange.value;
+    flushConfig();
+  }
+
   Future<File> get _path async {
     if (Platforms.isDesktop()) {
       var userHome = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
@@ -237,10 +249,15 @@ class AppConfiguration {
 
     try {
       Map<String, dynamic> config = jsonDecode(json);
-      var mode =
-          ThemeMode.values.firstWhere((element) => element.name == config['mode'], orElse: () => ThemeMode.system);
-      _theme =
-          ThemeModel(mode: mode, useMaterial3: config['useMaterial3'] ?? true, useAmoled: config['useAmoled'] ?? false);
+      var mode = ThemeMode.values.firstWhere(
+        (element) => element.name == config['mode'],
+        orElse: () => ThemeMode.system,
+      );
+      _theme = ThemeModel(
+        mode: mode,
+        useMaterial3: config['useMaterial3'] ?? true,
+        useAmoled: config['useAmoled'] ?? false,
+      );
       _theme.color = config['themeColor'] ?? "Blue";
 
       upgradeNoticeV41 = config['upgradeNoticeV41'] ?? true;
@@ -254,9 +271,11 @@ class AppConfiguration {
       memoryCleanupThreshold = config['memoryCleanupThreshold'];
       autoReadEnabled = config['autoReadEnabled'] ?? true;
       clearConfirm = config['clearConfirm'] ?? false;
+      _use12HourFormat = config['use12HourFormat'] ?? false;
 
-      windowSize =
-          config['windowSize'] == null ? null : Size(config['windowSize']['width'], config['windowSize']['height']);
+      windowSize = config['windowSize'] == null
+          ? null
+          : Size(config['windowSize']['width'], config['windowSize']['height']);
       windowPosition = config['windowPosition'] == null
           ? null
           : Offset(config['windowPosition']['dx'], config['windowPosition']['dy']);
@@ -314,6 +333,7 @@ class AppConfiguration {
       "headerViewMode": headerViewMode,
       "autoReadEnabled": autoReadEnabled,
       "clearConfirm": clearConfirm,
+      "use12HourFormat": _use12HourFormat,
       if (memoryCleanupThreshold != null) 'memoryCleanupThreshold': memoryCleanupThreshold,
       if (Platforms.isMobile()) 'pipEnabled': pipEnabled.value,
       if (Platforms.isMobile()) 'pipIcon': pipIcon.value ? true : null,

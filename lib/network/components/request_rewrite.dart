@@ -103,7 +103,7 @@ class RequestRewriteInterceptor extends Interceptor {
     //重写响应
     try {
       var url = request.requestUrl;
-      await responseRewrite(url, response);
+      await responseRewrite(url, response, method: request.method);
     } catch (e, t) {
       response.body = "$e".codeUnits;
       logger.e('[${request.requestId}] 响应重写异常 ', error: e, stackTrace: t);
@@ -112,9 +112,9 @@ class RequestRewriteInterceptor extends Interceptor {
   }
 
   ///获取重定向
-  Future<String?> getRedirectRule(String? url) async {
+  Future<String?> getRedirectRule(String? url, {HttpMethod? method}) async {
     var manager = await requestRewriteManager;
-    var rewriteRule = manager.getRewriteRule(url, [RuleType.redirect]);
+    var rewriteRule = manager.getRewriteRule(url, [RuleType.redirect], method: method);
     if (rewriteRule == null) {
       return null;
     }
@@ -136,7 +136,8 @@ class RequestRewriteInterceptor extends Interceptor {
   /// 重写请求
   Future<void> requestRewrite(String url, HttpRequest request) async {
     var manager = await RequestRewriteManager.instance;
-    var rewriteRule = manager.getRewriteRule(url, [RuleType.requestReplace, RuleType.requestUpdate]);
+    var rewriteRule =
+        manager.getRewriteRule(url, [RuleType.requestReplace, RuleType.requestUpdate], method: request.method);
 
     if (rewriteRule?.type == RuleType.requestReplace) {
       var rewriteItems = await manager.getRewriteItems(rewriteRule!);
@@ -164,10 +165,10 @@ class RequestRewriteInterceptor extends Interceptor {
   }
 
   /// 重写响应
-  Future<bool> responseRewrite(String? url, HttpResponse response) async {
+  Future<bool> responseRewrite(String? url, HttpResponse response, {HttpMethod? method}) async {
     var manager = await RequestRewriteManager.instance;
 
-    var rewriteRule = manager.getRewriteRule(url, [RuleType.responseReplace, RuleType.responseUpdate]);
+    var rewriteRule = manager.getRewriteRule(url, [RuleType.responseReplace, RuleType.responseUpdate], method: method);
     if (rewriteRule == null) {
       return false;
     }

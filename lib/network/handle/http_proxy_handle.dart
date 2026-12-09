@@ -139,7 +139,8 @@ class HttpProxyChannelHandler extends ChannelHandler<HttpRequest> {
 
       //重定向
       var uri = request!.domainPath;
-      String? redirectUrl = await (RequestRewriteInterceptor.instance).getRedirectRule(uri);
+      String? redirectUrl =
+          await (RequestRewriteInterceptor.instance).getRedirectRule(uri, method: request.method);
       if (redirectUrl?.isNotEmpty == true) {
         await redirect(channelContext, channel, request, redirectUrl!);
         return;
@@ -159,7 +160,9 @@ class HttpProxyChannelHandler extends ChannelHandler<HttpRequest> {
   Future<bool> _tryHandleRewriteResponseOnConnectFailure(
       ChannelContext channelContext, Channel clientChannel, HttpRequest request, dynamic error) async {
     final manager = await RequestRewriteManager.instance;
-    final rewriteRule = manager.getRewriteRule(request.requestUrl, [RuleType.responseReplace, RuleType.responseUpdate]);
+    final rewriteRule = manager.getRewriteRule(
+        request.requestUrl, [RuleType.responseReplace, RuleType.responseUpdate],
+        method: request.method);
     if (rewriteRule == null) {
       return false;
     }

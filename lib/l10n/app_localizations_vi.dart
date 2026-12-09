@@ -1495,6 +1495,18 @@ class AppLocalizationsVi extends AppLocalizations {
   String get filtered => 'Filtered';
 
   @override
+  String get timeFormat => 'Định dạng giờ';
+
+  @override
+  String get timeFormatSubtitle => 'Hiển thị thời gian yêu cầu (12h / 24h)';
+
+  @override
+  String get timeFormat24 => '24h';
+
+  @override
+  String get timeFormat12 => '12h';
+
+  @override
   String get historySearchHint => 'Tìm kiếm (URL / Nội dung / Tiêu đề / Tên)';
 
   @override

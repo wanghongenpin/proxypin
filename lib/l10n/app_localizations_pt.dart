@@ -1501,6 +1501,18 @@ class AppLocalizationsPt extends AppLocalizations {
   String get filtered => 'Filtered';
 
   @override
+  String get timeFormat => 'Formato da hora';
+
+  @override
+  String get timeFormatSubtitle => 'Exibição da hora das requisições (12h / 24h)';
+
+  @override
+  String get timeFormat24 => '24h';
+
+  @override
+  String get timeFormat12 => '12h';
+
+  @override
   String get historySearchHint => 'Pesquisar (URL / Corpo / Cabeçalho / Nome)';
 
   @override
@@ -2404,6 +2416,18 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get overview => 'Visão geral';
+
+  @override
+  String get timeFormat => 'Formato da hora';
+
+  @override
+  String get timeFormatSubtitle => 'Exibição da hora das requisições (12h / 24h)';
+
+  @override
+  String get timeFormat24 => '24h';
+
+  @override
+  String get timeFormat12 => '12h';
 
   @override
   String get historySearchHint => 'Pesquisar (URL / Corpo / Cabeçalho / Nome)';
