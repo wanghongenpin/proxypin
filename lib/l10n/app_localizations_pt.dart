@@ -909,6 +909,12 @@ class AppLocalizationsPt extends AppLocalizations {
   String get clearConfirmSubtitle => 'Show a confirmation dialog before clearing captured records';
 
   @override
+  String get rememberSearch => 'Remember last search';
+
+  @override
+  String get rememberSearchSubtitle => 'Restore and apply the last search on startup';
+
+  @override
   String get unlimited => 'Unlimited';
 
   @override

@@ -142,7 +142,13 @@ class _DesktopHomePagePageState extends State<DesktopHomePage> implements EventL
   @override
   Widget build(BuildContext context) {
     var navigationView = [
-      DesktopRequestListWidget(key: requestListStateKey, proxyServer: proxyServer, list: container, panel: panel),
+      DesktopRequestListWidget(
+        key: requestListStateKey,
+        proxyServer: proxyServer,
+        list: container,
+        panel: panel,
+        searchConfig: widget.appConfiguration,
+      ),
       Favorites(panel: panel),
       HistoryPageWidget(proxyServer: proxyServer, container: container, panel: panel),
       // Toolbox 与移动端共用，桌面侧在这里统一刷白底，不动共享文件。

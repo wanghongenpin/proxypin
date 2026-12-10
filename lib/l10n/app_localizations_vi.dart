@@ -905,6 +905,12 @@ class AppLocalizationsVi extends AppLocalizations {
   String get clearConfirmSubtitle => 'Hiện hộp xác nhận trước khi xóa gói tin';
 
   @override
+  String get rememberSearch => 'Remember last search';
+
+  @override
+  String get rememberSearchSubtitle => 'Restore and apply the last search on startup';
+
+  @override
   String get unlimited => 'Không giới hạn';
 
   @override

@@ -38,6 +38,7 @@ import 'package:proxypin/utils/lang.dart';
 import 'package:proxypin/utils/listenable_list.dart';
 
 import '../../component/model/search_model.dart';
+import '../../configuration.dart';
 import 'domains.dart';
 
 /// @author wanghongen
@@ -45,8 +46,15 @@ class DesktopRequestListWidget extends StatefulWidget {
   final ProxyServer proxyServer;
   final ListenableList<HttpRequest>? list;
   final NetworkTabController panel;
+  final AppConfiguration? searchConfig;
 
-  const DesktopRequestListWidget({super.key, required this.proxyServer, this.list, required this.panel});
+  const DesktopRequestListWidget({
+    super.key,
+    required this.proxyServer,
+    this.list,
+    required this.panel,
+    this.searchConfig,
+  });
 
   @override
   State<StatefulWidget> createState() {
@@ -176,14 +184,15 @@ class DesktopRequestListState extends State<DesktopRequestListWidget> with Autom
                             ),
                             onRemove: sequenceRemove,
                             onInitialized: () {
-                              if (searchKey.currentState?.searchModel.isNotEmpty == true) {
-                                requestSequenceKey.currentState?.search(searchKey.currentState!.searchModel);
+                              final search = searchKey.currentState;
+                              if (search != null && search.hasAppliedSearch && search.searchModel.isNotEmpty) {
+                                requestSequenceKey.currentState?.search(search.searchModel);
                               }
                             },
                           ),
                         ])),
                         // 搜索挪到底部（旧版位置）
-                        Search(key: searchKey, onSearch: search),
+                        Search(key: searchKey, onSearch: search, config: widget.searchConfig),
                       ])));
             })));
   }

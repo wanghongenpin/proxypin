@@ -900,6 +900,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get clearConfirmSubtitle => '开启后，点击清理抓包记录会先弹出确认框';
 
   @override
+  String get rememberSearch => '记住上次搜索';
+
+  @override
+  String get rememberSearchSubtitle => '启动时自动恢复并应用上次搜索条件';
+
+  @override
   String get unlimited => '无限制';
 
   @override
@@ -2367,6 +2373,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get clearConfirmSubtitle => '開啟後，點擊清理抓包記錄會先彈出確認框';
+
+  @override
+  String get rememberSearch => '記住上次搜尋';
+
+  @override
+  String get rememberSearchSubtitle => '啟動時自動恢復並套用上次搜尋條件';
 
   @override
   String get unlimited => '無限制';

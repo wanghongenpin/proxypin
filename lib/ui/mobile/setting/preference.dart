@@ -151,6 +151,19 @@ class _PreferenceState extends State<Preference> {
             ),
             Divider(height: 0, thickness: 0.3, color: dividerColor),
             ListTile(
+              title: Text(localizations.rememberSearch),
+              subtitle: Text(localizations.rememberSearchSubtitle, style: const TextStyle(fontSize: 12)),
+              trailing: SwitchWidget(
+                value: appConfiguration.rememberSearch,
+                scale: 0.8,
+                onChanged: (value) {
+                  appConfiguration.rememberSearch = value;
+                  appConfiguration.flushConfig();
+                },
+              ),
+            ),
+            Divider(height: 0, thickness: 0.3, color: dividerColor),
+            ListTile(
               title: Text(localizations.timeFormat),
               subtitle: Text(localizations.timeFormatSubtitle, style: const TextStyle(fontSize: 12)),
               trailing: SegmentedButton<bool>(

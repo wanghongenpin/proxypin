@@ -17,13 +17,12 @@ import 'package:flutter/material.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/ui/component/search_condition.dart';
 
-import '../../component/model/search_model.dart';
+import '../../component/traffic_search.dart';
 
-class MobileSearch extends StatefulWidget {
-  final Function(SearchModel searchModel)? onSearch;
+class MobileSearch extends TrafficSearch {
   final bool showSearch;
 
-  const MobileSearch({super.key, this.onSearch, this.showSearch = false});
+  const MobileSearch({super.key, super.onSearch, super.config, this.showSearch = false});
 
   @override
   State<StatefulWidget> createState() {
@@ -31,27 +30,16 @@ class MobileSearch extends StatefulWidget {
   }
 }
 
-class MobileSearchState extends State<MobileSearch> {
-  SearchModel searchModel = SearchModel();
-  bool _searched = false;
-  final TextEditingController _keywordController = TextEditingController();
-  bool _changing = false;
-
+class MobileSearchState extends TrafficSearchState<MobileSearch> {
   @override
   void initState() {
     super.initState();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.showSearch) {
+      if (mounted && widget.showSearch) {
         showSearch();
       }
     });
-  }
-
-  @override
-  dispose() {
-    _keywordController.dispose();
-    super.dispose();
   }
 
   @override
@@ -59,31 +47,21 @@ class MobileSearchState extends State<MobileSearch> {
     return Padding(
         padding: const EdgeInsets.only(left: 0),
         child: TextFormField(
-            controller: _keywordController,
+            controller: keywordController,
             textAlignVertical: TextAlignVertical.center,
             cursorHeight: 20,
             keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.search,
             onTapOutside: (event) => FocusManager.instance.primaryFocus?.unfocus(),
-            onChanged: (val) {
-              setState(() => searchModel.keyword = val);
-              if (!_changing) {
-                _changing = true;
-                Future.delayed(const Duration(milliseconds: 500), () {
-                  _changing = false;
-                  if (!_searched) {
-                    searchModel.searchOptions = {Option.url, Option.method, Option.responseContentType};
-                  }
-                  widget.onSearch?.call(searchModel);
-                });
-              }
-            },
+            onChanged: changeKeyword,
+            onFieldSubmitted: (_) => submitSearch(),
             decoration: InputDecoration(
                 border: InputBorder.none,
                 prefixIcon: InkWell(
                     onTap: showSearch,
-                    child: Icon(Icons.search, color: _searched ? Colors.green : Theme.of(context).colorScheme.primary)),
+                    child: Icon(Icons.search, color: searched ? Colors.green : Theme.of(context).colorScheme.primary)),
                 hintText: 'Search',
-                suffixIcon: _keywordController.text.isEmpty
+                suffixIcon: keywordController.text.isEmpty
                     ? null
                     : Tooltip(
                         message: AppLocalizations.of(context)!.clear,
@@ -100,12 +78,7 @@ class MobileSearchState extends State<MobileSearch> {
   }
 
   void _clearKeyword() {
-    setState(() {
-      _keywordController.clear();
-      searchModel.keyword = '';
-      _searched = searchModel.isNotEmpty;
-    });
-    widget.onSearch?.call(searchModel);
+    applySearch(searchModel..keyword = '');
   }
 
   void showSearch() {
@@ -116,9 +89,6 @@ class MobileSearchState extends State<MobileSearch> {
         useRootNavigator: true,
         context: context,
         builder: (context) {
-          if (!_searched) {
-            searchModel.searchOptions = {Option.url};
-          }
           return Padding(
               padding: MediaQuery.of(context).viewInsets,
               child: Container(
@@ -126,14 +96,7 @@ class MobileSearchState extends State<MobileSearch> {
                   child: SearchConditions(
                     padding: const EdgeInsets.only(left: 15, right: 15, top: 10),
                     searchModel: searchModel,
-                    onSearch: (val) {
-                      setState(() {
-                        searchModel = val;
-                        _searched = searchModel.isNotEmpty;
-                        _keywordController.text = searchModel.keyword ?? '';
-                        widget.onSearch?.call(searchModel);
-                      });
-                    },
+                    onSearch: applySearch,
                   )));
         });
   }

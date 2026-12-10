@@ -613,7 +613,10 @@ class _MobileAppBar extends StatelessWidget implements PreferredSizeWidget {
                 statusBarColor: ColorScheme.of(context).surface)
             : null,
         title: MobileSearch(
-            key: MobileApp.searchStateKey, onSearch: (val) => MobileApp.requestStateKey.currentState?.search(val)),
+          key: MobileApp.searchStateKey,
+          config: appConfiguration,
+          onSearch: (val) => MobileApp.requestStateKey.currentState?.search(val),
+        ),
         actions: [
           IconButton(
               tooltip: localizations.clear,

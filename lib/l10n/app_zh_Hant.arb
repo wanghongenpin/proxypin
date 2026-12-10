@@ -283,6 +283,8 @@
   "memoryCleanupSubtitle": "到記憶體限制自動清理請求，清理後保留最近32條請求",
   "clearConfirm": "清理抓包記錄前確認",
   "clearConfirmSubtitle": "開啟後，點擊清理抓包記錄會先彈出確認框",
+  "rememberSearch": "記住上次搜尋",
+  "rememberSearchSubtitle": "啟動時自動恢復並套用上次搜尋條件",
   "unlimited": "無限制",
   "custom": "自訂",
   "externalProxyAuth": "代理認證 (可選)",
