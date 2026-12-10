@@ -297,6 +297,8 @@
   "memoryCleanupSubtitle": "Automatically clean up requests on memory limit reached and keep 32 most recent after cleaning",
   "clearConfirm": "Confirm before clearing captured records",
   "clearConfirmSubtitle": "Show a confirmation dialog before clearing captured records",
+  "rememberSearch": "Remember last search",
+  "rememberSearchSubtitle": "Restore and apply the last search on startup",
   "unlimited": "Unlimited",
   "custom": "Custom",
   "externalProxyAuth": "Proxy Auth (Optional)",

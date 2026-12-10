@@ -905,6 +905,12 @@ class AppLocalizationsTh extends AppLocalizations {
   String get clearConfirmSubtitle => 'แสดงกล่องยืนยันก่อนล้างแพ็กเก็ต';
 
   @override
+  String get rememberSearch => 'Remember last search';
+
+  @override
+  String get rememberSearchSubtitle => 'Restore and apply the last search on startup';
+
+  @override
   String get unlimited => 'ไม่จำกัด';
 
   @override

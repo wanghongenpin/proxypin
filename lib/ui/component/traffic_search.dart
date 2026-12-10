@@ -20,7 +20,12 @@ abstract class TrafficSearchState<T extends TrafficSearch> extends State<T> {
   Timer? _pending;
   AppLifecycleListener? _lifecycle;
 
-  bool get searched => searchModel.isNotEmpty;
+  bool _hasAppliedSearch = false;
+
+  /// Whether a search has been applied, or is being restored on startup.
+  bool get hasAppliedSearch => _hasAppliedSearch;
+
+  bool get searched => _hasAppliedSearch && searchModel.isNotEmpty;
 
   @override
   void initState() {
@@ -28,13 +33,16 @@ abstract class TrafficSearchState<T extends TrafficSearch> extends State<T> {
     if (widget.config != null) {
       _lifecycle = AppLifecycleListener(
         onInactive: () {
-          if (_pending != null) _submit();
+          if (_pending != null) submitSearch();
         },
       );
     }
-    searchModel = widget.config?.trafficSearch ?? SearchModel.quick();
+    searchModel = widget.config?.trafficSearch ?? SearchModel();
     keywordController = TextEditingController(text: searchModel.keyword);
-    if (searched) {
+
+    // Search memory is opt-in; disabled memory starts empty and unfiltered.
+    _hasAppliedSearch = widget.config?.rememberSearch == true && searchModel.isNotEmpty;
+    if (_hasAppliedSearch) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onSearch?.call(searchModel);
       });
@@ -44,9 +52,9 @@ abstract class TrafficSearchState<T extends TrafficSearch> extends State<T> {
   void changeKeyword(String value) {
     setState(() => searchModel.keyword = value);
     if (value.isEmpty) {
-      _submit();
+      submitSearch();
     } else {
-      _pending ??= Timer(const Duration(milliseconds: 500), _submit);
+      _pending ??= Timer(const Duration(milliseconds: 500), submitSearch);
     }
   }
 
@@ -55,12 +63,15 @@ abstract class TrafficSearchState<T extends TrafficSearch> extends State<T> {
       searchModel = model;
       keywordController.text = model.keyword ?? '';
     });
-    _submit();
+    submitSearch();
   }
 
-  void _submit() {
+  /// Apply the current keyword and filters immediately, e.g. on Enter.
+  void submitSearch() {
     _pending?.cancel();
     _pending = null;
+    _hasAppliedSearch = true;
+    if (mounted) setState(() {});
     widget.config?.saveTrafficSearch(searchModel);
     widget.onSearch?.call(searchModel);
   }

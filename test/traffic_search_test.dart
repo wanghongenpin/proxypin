@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/ui/component/model/search_model.dart';
+import 'package:proxypin/ui/component/traffic_search.dart';
 import 'package:proxypin/ui/configuration.dart';
 import 'package:proxypin/ui/desktop/request/search.dart';
 import 'package:proxypin/ui/mobile/request/search.dart';
@@ -13,25 +14,40 @@ class _Preferences extends Fake implements AppConfiguration {
   Map<String, dynamic>? saved;
   int writes = 0;
 
+  bool _rememberSearch = false;
+
   @override
-  SearchModel? get trafficSearch => saved == null ? null : SearchModel.fromSearchPreferences(saved!);
+  bool get rememberSearch => _rememberSearch;
+
+  @override
+  set rememberSearch(bool value) {
+    _rememberSearch = value;
+    if (!value) saved = null;
+  }
+
+  @override
+  SearchModel? get trafficSearch =>
+      !rememberSearch || saved == null ? null : SearchModel.fromSearchPreferences(saved!);
 
   @override
   Future<void> saveTrafficSearch(SearchModel model) async {
+    if (!rememberSearch) return;
     saved = model.toSearchPreferences();
     writes++;
   }
 }
 
 void main() {
-  test('UI config restores only keyword matching and keeps a cleared query empty', () async {
+  test('UI config completely disables search persistence unless remembering is enabled', () async {
     final dir = await Directory.systemTemp.createTemp();
     addTearDown(() => dir.delete(recursive: true));
     final file = File('${dir.path}/ui_config.json');
-    await file.writeAsString('{}');
+    await file.writeAsString('{"trafficSearch":{"keyword":"secret"}}');
     final config = AppConfiguration.forFile(file);
     await config.initConfig();
     expect(config.trafficSearch, isNull);
+    expect(config.rememberSearch, isFalse);
+    expect(await file.readAsString(), isNot(contains('trafficSearch')));
 
     final search = SearchModel(r'^GET$')
       ..searchOptions = {Option.method, Option.requestHeader}
@@ -39,8 +55,14 @@ void main() {
       ..isRegExp.value = true
       ..statusCodeFrom = 400;
     await config.saveTrafficSearch(search);
+    expect(config.trafficSearch, isNull);
+    expect(await file.readAsString(), isNot(contains('trafficSearch')));
+
+    config.rememberSearch = true;
+    await config.saveTrafficSearch(search);
     final reopened = AppConfiguration.forFile(file);
     await reopened.initConfig();
+    expect(reopened.rememberSearch, isTrue);
     final restored = reopened.trafficSearch!;
     expect(restored.keyword, search.keyword);
     expect(restored.searchOptions, search.searchOptions);
@@ -56,6 +78,24 @@ void main() {
     await config.initConfig();
     expect(config.trafficSearch!.keyword, isEmpty);
     expect(config.trafficSearch!.searchOptions, search.searchOptions);
+    expect(config.rememberSearch, isTrue);
+
+    reopened.rememberSearch = false;
+    expect(reopened.trafficSearch, isNull);
+    await reopened.flushConfig();
+    final cleaned = AppConfiguration.forFile(file);
+    await cleaned.initConfig();
+    expect(cleaned.rememberSearch, isFalse);
+    expect(cleaned.trafficSearch, isNull);
+    expect(await file.readAsString(), isNot(contains('trafficSearch')));
+  });
+
+  test('new keyword searches only use URL scope', () {
+    final model = SearchModel('GET');
+    final request = HttpRequest(HttpMethod.get, 'https://example.test/');
+
+    expect(model.searchOptions, {Option.url});
+    expect(model.filter(request, null), isFalse);
   });
 
   test('unknown scope names are ignored without losing an explicitly empty scope', () {
@@ -66,7 +106,7 @@ void main() {
   });
 
   testWidgets('a custom scope survives an empty query and subsequent typing', (tester) async {
-    final config = _Preferences();
+    final config = _Preferences()..rememberSearch = true;
     final applied = <SearchModel>[];
     Future<void> open() async {
       await tester.pumpWidget(const SizedBox());
@@ -113,7 +153,7 @@ void main() {
 
   for (final mobile in [false, true]) {
     testWidgets('${mobile ? "Mobile" : "Desktop"} restores and applies the live search only', (tester) async {
-      final config = _Preferences();
+      final config = _Preferences()..rememberSearch = true;
       final applied = <SearchModel>[];
       Future<void> open(AppConfiguration? settings) async {
         await tester.pumpWidget(const SizedBox());
@@ -144,7 +184,7 @@ void main() {
       applied.clear();
       await open(config);
       expect(find.text('GET'), findsOneWidget);
-      expect(applied.single.filter(HttpRequest(HttpMethod.get, 'https://example.test/'), null), isTrue);
+      expect(applied.single.filter(HttpRequest(HttpMethod.get, 'https://example.test/GET'), null), isTrue);
       expect(applied.single.filter(HttpRequest(HttpMethod.post, 'https://example.test/'), null), isFalse);
       expect(config.writes, 1);
 
@@ -162,6 +202,48 @@ void main() {
       expect(config.trafficSearch!.keyword, isEmpty);
       expect(applied, isEmpty);
       expect(config.writes, 2);
+    });
+
+    testWidgets('${mobile ? "Mobile" : "Desktop"} disabled memory starts clean and does not save', (tester) async {
+      final config = _Preferences()..saved = SearchModel('GET').toSearchPreferences();
+      final applied = <SearchModel>[];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: mobile
+                ? MobileSearch(config: config, onSearch: applied.add)
+                : Search(config: config, onSearch: applied.add),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      late final TrafficSearchState<TrafficSearch> state;
+      if (mobile) {
+        state = tester.state<MobileSearchState>(find.byType(MobileSearch));
+      } else {
+        state = tester.state<SearchState>(find.byType(Search));
+      }
+
+      expect(find.text('GET'), findsNothing);
+      expect(applied, isEmpty);
+      expect(state.hasAppliedSearch, isFalse);
+
+      await tester.tap(find.byType(EditableText));
+      await tester.pump();
+      await tester.enterText(find.byType(EditableText), 'GET');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+
+      expect(applied, hasLength(1));
+      expect(applied.single.keyword, 'GET');
+      expect(state.hasAppliedSearch, isTrue);
+      expect(config.writes, 0);
     });
   }
 }

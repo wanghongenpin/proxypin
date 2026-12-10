@@ -905,6 +905,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get clearConfirmSubtitle => 'Mostrar confirmación antes de borrar capturas';
 
   @override
+  String get rememberSearch => 'Remember last search';
+
+  @override
+  String get rememberSearchSubtitle => 'Restore and apply the last search on startup';
+
+  @override
   String get unlimited => 'Ilimitado';
 
   @override

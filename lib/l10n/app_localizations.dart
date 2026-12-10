@@ -1852,6 +1852,18 @@ abstract class AppLocalizations {
   /// **'Show a confirmation dialog before clearing captured records'**
   String get clearConfirmSubtitle;
 
+  /// No description provided for @rememberSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember last search'**
+  String get rememberSearch;
+
+  /// No description provided for @rememberSearchSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore and apply the last search on startup'**
+  String get rememberSearchSubtitle;
+
   /// No description provided for @unlimited.
   ///
   /// In en, this message translates to:

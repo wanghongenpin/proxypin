@@ -51,8 +51,10 @@ class MobileSearchState extends TrafficSearchState<MobileSearch> {
             textAlignVertical: TextAlignVertical.center,
             cursorHeight: 20,
             keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.search,
             onTapOutside: (event) => FocusManager.instance.primaryFocus?.unfocus(),
             onChanged: changeKeyword,
+            onFieldSubmitted: (_) => submitSearch(),
             decoration: InputDecoration(
                 border: InputBorder.none,
                 prefixIcon: InkWell(

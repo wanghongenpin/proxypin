@@ -905,6 +905,12 @@ class AppLocalizationsId extends AppLocalizations {
   String get clearConfirmSubtitle => 'Tampilkan konfirmasi sebelum membersihkan tangkapan';
 
   @override
+  String get rememberSearch => 'Remember last search';
+
+  @override
+  String get rememberSearchSubtitle => 'Restore and apply the last search on startup';
+
+  @override
   String get unlimited => 'Tak terbatas';
 
   @override

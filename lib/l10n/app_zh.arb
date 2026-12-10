@@ -290,6 +290,8 @@
   "memoryCleanupSubtitle": "到内存限制自动清理请求，清理后保留最近32条请求",
   "clearConfirm": "清理抓包记录前确认",
   "clearConfirmSubtitle": "开启后，点击清理抓包记录会先弹出确认框",
+  "rememberSearch": "记住上次搜索",
+  "rememberSearchSubtitle": "启动时自动恢复并应用上次搜索条件",
   "unlimited": "无限制",
   "custom": "自定义",
   "externalProxyAuth": "代理认证 (可选)",

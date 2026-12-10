@@ -73,9 +73,23 @@ class AppConfiguration {
 
   Map<String, dynamic>? _trafficSearch;
 
-  SearchModel? get trafficSearch => _trafficSearch == null ? null : SearchModel.fromSearchPreferences(_trafficSearch!);
+  /// 是否记住上次搜索；关闭时不读写搜索条件，并清除已保存的内容
+  bool _rememberSearch = false;
+
+  bool get rememberSearch => _rememberSearch;
+
+  set rememberSearch(bool value) {
+    _rememberSearch = value;
+    if (!value) _trafficSearch = null;
+  }
+
+  SearchModel? get trafficSearch {
+    if (!rememberSearch || _trafficSearch == null) return null;
+    return SearchModel.fromSearchPreferences(_trafficSearch!);
+  }
 
   Future<void> saveTrafficSearch(SearchModel model) {
+    if (!rememberSearch) return Future.value();
     _trafficSearch = model.toSearchPreferences();
     return flushConfig();
   }
@@ -253,8 +267,9 @@ class AppConfiguration {
 
     try {
       Map<String, dynamic> config = jsonDecode(json);
+      rememberSearch = config['rememberSearch'] ?? false;
       final search = config['trafficSearch'];
-      _trafficSearch = search is Map<String, dynamic> ? search : null;
+      _trafficSearch = rememberSearch && search is Map<String, dynamic> ? search : null;
       var mode =
           ThemeMode.values.firstWhere((element) => element.name == config['mode'], orElse: () => ThemeMode.system);
       _theme =
@@ -296,6 +311,9 @@ class AppConfiguration {
       if (pins is List) {
         toolbarPins.value = pins.map((e) => e.toString()).toList();
       }
+      if (!rememberSearch && config.containsKey('trafficSearch')) {
+        await flushConfig();
+      }
     } catch (e) {
       logger.e(e);
     }
@@ -327,7 +345,7 @@ class AppConfiguration {
 
   Map<String, dynamic> toJson() {
     return {
-      if (_trafficSearch != null) 'trafficSearch': _trafficSearch,
+      if (rememberSearch && _trafficSearch != null) 'trafficSearch': _trafficSearch,
       'mode': _theme.mode.name,
       'themeColor': _theme.color,
       'useMaterial3': _theme.useMaterial3,
@@ -338,6 +356,7 @@ class AppConfiguration {
       "headerViewMode": headerViewMode,
       "autoReadEnabled": autoReadEnabled,
       "clearConfirm": clearConfirm,
+      'rememberSearch': rememberSearch,
       if (memoryCleanupThreshold != null) 'memoryCleanupThreshold': memoryCleanupThreshold,
       if (Platforms.isMobile()) 'pipEnabled': pipEnabled.value,
       if (Platforms.isMobile()) 'pipIcon': pipIcon.value ? true : null,

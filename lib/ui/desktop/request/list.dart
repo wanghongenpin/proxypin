@@ -184,8 +184,9 @@ class DesktopRequestListState extends State<DesktopRequestListWidget> with Autom
                             ),
                             onRemove: sequenceRemove,
                             onInitialized: () {
-                              if (searchKey.currentState?.searchModel.isNotEmpty == true) {
-                                requestSequenceKey.currentState?.search(searchKey.currentState!.searchModel);
+                              final search = searchKey.currentState;
+                              if (search != null && search.hasAppliedSearch && search.searchModel.isNotEmpty) {
+                                requestSequenceKey.currentState?.search(search.searchModel);
                               }
                             },
                           ),

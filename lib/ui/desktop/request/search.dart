@@ -55,7 +55,9 @@ class SearchState extends TrafficSearchState<Search> {
             cursorHeight: 18,
             controller: keywordController,
             style: const TextStyle(fontSize: 14),
+            textInputAction: TextInputAction.search,
             onChanged: changeKeyword,
+            onSubmitted: (_) => submitSearch(),
             decoration: InputDecoration(
               contentPadding: const EdgeInsets.all(0),
               enabledBorder: OutlineInputBorder(
@@ -77,7 +79,7 @@ class SearchState extends TrafficSearchState<Search> {
                   searchModel.responseContentTypes = contentType == null ? {} : {contentType};
                   searchModel.protocols = {};
                 });
-                widget.onSearch?.call(searchModel);
+                submitSearch();
               }),
             ),
           ),

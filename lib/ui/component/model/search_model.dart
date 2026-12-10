@@ -53,10 +53,6 @@ class SearchModel {
 
   SearchModel([this.keyword]);
 
-  SearchModel.quick() {
-    searchOptions = {Option.url, Option.method, Option.responseContentType};
-  }
-
   // Only persist the keyword and how it is matched, not temporary traffic filters.
   Map<String, dynamic> toSearchPreferences() => {
         'keyword': keyword,
