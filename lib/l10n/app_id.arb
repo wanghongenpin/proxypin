@@ -277,5 +277,9 @@
   "statusPaused": "Dijeda",
   "pause": "Jeda",
   "resume": "Lanjutkan",
-  "overview": "Ringkasan"
+  "overview": "Ringkasan",
+  "timeFormat": "Format Waktu",
+  "timeFormatSubtitle": "Tampilan waktu permintaan (12 jam / 24 jam)",
+  "timeFormat24": "24j",
+  "timeFormat12": "12j"
 }

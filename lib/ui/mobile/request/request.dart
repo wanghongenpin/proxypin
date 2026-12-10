@@ -15,7 +15,6 @@
  */
 import 'dart:io';
 
-import 'package:date_format/date_format.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
@@ -35,6 +34,7 @@ import 'package:proxypin/ui/component/widgets.dart';
 import 'package:proxypin/ui/configuration.dart';
 import 'package:proxypin/ui/content/panel.dart';
 import 'package:proxypin/ui/desktop/request/request.dart';
+import 'package:proxypin/ui/mobile/request/compact_request_tile.dart';
 import 'package:proxypin/ui/mobile/request/repeat.dart';
 import 'package:proxypin/utils/replay_task.dart';
 import 'package:proxypin/ui/mobile/request/request_editor.dart';
@@ -116,19 +116,6 @@ class RequestRowState extends State<RequestRow> {
     super.dispose();
   }
 
-  Color? color(String url) {
-    if (highlightColor != null) {
-      return highlightColor;
-    }
-
-    highlightColor = KeywordHighlights.getHighlightColor(url);
-    if (highlightColor != null) {
-      return highlightColor;
-    }
-
-    return autoReadRequests.contains(request.requestId) ? Colors.grey : null;
-  }
-
   BuildContext getContext() => mounted ? super.context : NavigatorHelper().context;
 
   BuildContext get availableContext => getContext();
@@ -136,110 +123,47 @@ class RequestRowState extends State<RequestRow> {
   @override
   Widget build(BuildContext context) {
     String url = widget.displayDomain ? request.requestUrl : request.path;
-    var operationName = request.graphqlOperationName;
-    var title = request.protocolVersion == 'MQTT' ? 'MQTT $url' : Strings.autoLineString('${request.method.name} $url');
+    final keywordHighlight = highlightColor ??= KeywordHighlights.getHighlightColor(url);
+    final isRead = autoReadRequests.contains(request.requestId);
 
-    var time = formatDate(request.requestTime, [HH, ':', nn, ':', ss]);
-    var contentType = response?.contentType.name.toUpperCase() ?? '';
-    var packagesSize = getPackagesSize(request, response);
+    return CompactRequestTile(
+      index: widget.index,
+      request: request,
+      response: response,
+      displayDomain: widget.displayDomain,
+      selected: selected,
+      isSelectionMode: widget.selectionController.isSelectionMode,
+      isChecked: widget.selectionController.contains(request.requestId),
+      isRead: isRead,
+      highlightColor: keywordHighlight,
+      imageCache: imageCache,
+      onLongPressStart: menu,
+      onTap: () {
+        if (widget.selectionController.isSelectionMode) {
+          widget.selectionController.toggle(request.requestId);
+          return;
+        }
 
-    var subTitle = request.protocolVersion == 'MQTT'
-        ? '$time - ${request.messages.length} packets'
-        : '$time - [${response?.status.code ?? ''}] $contentType $packagesSize ${response?.costTime() ?? ''}';
-
-    var highlightColor = color(url);
-
-    return GestureDetector(
-        onLongPressStart: menu,
-        child: ListTile(
-          visualDensity: const VisualDensity(vertical: -4),
-          minLeadingWidth: 5,
-          selected: selected ||
-              (widget.selectionController.isSelectionMode && widget.selectionController.contains(request.requestId)),
-          textColor: highlightColor,
-          selectedColor: highlightColor,
-          leading: rowLeading(),
-          title: Text.rich(
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              TextSpan(style: const TextStyle(fontSize: 14), children: [
-                TextSpan(text: title.fixAutoLines()),
-                if (operationName != null) graphqlOperationSpan(request, fontSize: 14, fixAutoLines: true)!,
-              ])),
-          subtitle: Text.rich(
-              maxLines: 1,
-              TextSpan(children: [
-                TextSpan(text: '#${widget.index} ', style: const TextStyle(fontSize: 11, color: Colors.teal)),
-                TextSpan(text: subTitle, style: const TextStyle(fontSize: 11, color: Colors.grey)),
-              ])),
-          trailing: request.protocolVersion == 'MQTT'
-              ? const Icon(Icons.hub_outlined, color: Colors.teal)
-              : getIcon(response, color: highlightColor),
-          contentPadding:
-              Platform.isIOS ? const EdgeInsets.symmetric(horizontal: 8) : const EdgeInsets.only(left: 3, right: 5),
-          onTap: () {
-            if (widget.selectionController.isSelectionMode) {
-              widget.selectionController.toggle(request.requestId);
-              return;
-            }
-
-            if (AppConfiguration.current?.autoReadEnabled == true) {
-              if (markAutoRead(request.requestId)) {
-                setState(() {});
-              }
-            }
-
-            Navigator.of(getContext()).push(MaterialPageRoute(builder: (context) {
-              return NetworkTabController(
-                  proxyServer: widget.proxyServer,
-                  httpRequest: request,
-                  httpResponse: response,
-                  title: mobileDetailTitle(context, request));
-            }));
-          },
-        ));
-  }
-
-  Widget? rowLeading() {
-    var icon = appIcon();
-    if (!widget.selectionController.isSelectionMode) {
-      return icon;
-    }
-
-    bool isSelected = widget.selectionController.contains(request.requestId);
-    var checkbox = Icon(isSelected ? Icons.check_box_outlined : Icons.check_box_outline_blank_outlined,
-        size: 20, color: isSelected ? Theme.of(context).colorScheme.primary : null);
-
-    if (icon == null) {
-      return checkbox;
-    }
-
-    return Row(mainAxisSize: MainAxisSize.min, children: [checkbox, const SizedBox(width: 6), icon]);
-  }
-
-  Widget? appIcon() {
-    if (Platform.isIOS) {
-      return null;
-    }
-    if (request.processInfo == null) {
-      return const Icon(Icons.question_mark, size: 38);
-    }
-
-    //如果有缓存图标直接返回图标
-    if (request.processInfo!.hasCacheIcon) {
-      return imageCache.putIfAbsent(request.processInfo!.id, () {
-        return Image.memory(request.processInfo!.cacheIcon!, width: 40, gaplessPlayback: true);
-      });
-    }
-
-    return FutureBuilder(
-        future: request.processInfo!.getIcon(),
-        builder: (BuildContext context, AsyncSnapshot<Uint8List> snapshot) {
-          if (snapshot.hasData) {
-            return Image.memory(snapshot.data!, width: 40);
+        if (AppConfiguration.current?.autoReadEnabled == true) {
+          if (markAutoRead(request.requestId)) {
+            setState(() {});
           }
-          return const SizedBox(width: 40);
-        });
+        }
+
+        Navigator.of(getContext()).push(
+          MaterialPageRoute(
+            builder: (context) {
+              return NetworkTabController(
+                proxyServer: widget.proxyServer,
+                httpRequest: request,
+                httpResponse: response,
+                title: mobileDetailTitle(context, request),
+              );
+            },
+          ),
+        );
+      },
+    );
   }
 
   ///菜单
@@ -256,195 +180,221 @@ class RequestRowState extends State<RequestRow> {
     if (Platform.isAndroid) HapticFeedback.mediumImpact();
 
     showMenu(
-        context: context,
-        constraints: BoxConstraints(maxWidth: mediaQuery.size.width * 0.88),
-        position: position,
-        items: [
-          PopupMenuContainer(
-              child: Column(
+      context: context,
+      constraints: BoxConstraints(maxWidth: mediaQuery.size.width * 0.88),
+      position: position,
+      items: [
+        PopupMenuContainer(
+          child: Column(
             children: selectionMode
                 ? [
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Padding(
-                          padding: EdgeInsets.only(left: 20, top: 5),
-                          child: Text(localizations.selectAction, style: Theme.of(context).textTheme.bodyLarge)),
+                        padding: EdgeInsets.only(left: 20, top: 5),
+                        child: Text(localizations.selectAction, style: Theme.of(context).textTheme.bodyLarge),
+                      ),
                     ),
                     menuItem(
                       left: itemButton(
-                          onPressed: () {
-                            widget.selectionHandlers.onExportSelected?.call();
-                            Navigator.maybePop(availableContext);
-                          },
-                          label: localizations.export,
-                          icon: Icons.checklist_rtl_outlined),
+                        onPressed: () {
+                          widget.selectionHandlers.onExportSelected?.call();
+                          Navigator.maybePop(availableContext);
+                        },
+                        label: localizations.export,
+                        icon: Icons.checklist_rtl_outlined,
+                      ),
                       right: itemButton(
-                          onPressed: () {
-                            widget.selectionHandlers.onRepeatSelected?.call();
-                            Navigator.maybePop(availableContext);
-                          },
-                          label: localizations.repeat,
-                          icon: Icons.delete_outline),
+                        onPressed: () {
+                          widget.selectionHandlers.onRepeatSelected?.call();
+                          Navigator.maybePop(availableContext);
+                        },
+                        label: localizations.repeat,
+                        icon: Icons.delete_outline,
+                      ),
                     ),
                     SizedBox(height: 1),
-                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      itemButton(
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        itemButton(
                           onPressed: () {
                             widget.selectionHandlers.onDeleteSelected?.call();
                             Navigator.maybePop(availableContext);
                           },
                           label: localizations.delete,
-                          icon: Icons.delete_outline),
-                      SizedBox(width: 15),
-                    ]),
+                          icon: Icons.delete_outline,
+                        ),
+                        SizedBox(width: 15),
+                      ],
+                    ),
                   ]
                 : [
                     //复制url
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Padding(
-                          padding: EdgeInsets.only(left: 20, top: 5),
-                          child: Text(localizations.selectAction, style: Theme.of(context).textTheme.bodyLarge)),
+                        padding: EdgeInsets.only(left: 20, top: 5),
+                        child: Text(localizations.selectAction, style: Theme.of(context).textTheme.bodyLarge),
+                      ),
                     ),
                     //copy
                     menuItem(
                       left: itemButton(
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: request.requestUrl)).then((value) {
-                              FlutterToastr.show(localizations.copied, getContext());
-                              Navigator.maybePop(getContext());
-                            });
-                          },
-                          label: localizations.copyUrl,
-                          icon: Icons.link,
-                          iconSize: 22),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: request.requestUrl)).then((value) {
+                            FlutterToastr.show(localizations.copied, getContext());
+                            Navigator.maybePop(getContext());
+                          });
+                        },
+                        label: localizations.copyUrl,
+                        icon: Icons.link,
+                        iconSize: 22,
+                      ),
                       right: itemButton(
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: curlRequest(request))).then((value) {
-                              FlutterToastr.show(localizations.copied, getContext());
-                              Navigator.maybePop(getContext());
-                            });
-                          },
-                          label: localizations.copyCurl,
-                          icon: Icons.code),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: curlRequest(request))).then((value) {
+                            FlutterToastr.show(localizations.copied, getContext());
+                            Navigator.maybePop(getContext());
+                          });
+                        },
+                        label: localizations.copyCurl,
+                        icon: Icons.code,
+                      ),
                     ),
                     //repeat
                     menuItem(
                       left: itemButton(
-                          onPressed: () {
-                            onRepeat(request);
-                            Navigator.maybePop(getContext());
-                          },
-                          label: localizations.repeat,
-                          icon: Icons.repeat_one),
+                        onPressed: () {
+                          onRepeat(request);
+                          Navigator.maybePop(getContext());
+                        },
+                        label: localizations.repeat,
+                        icon: Icons.repeat_one,
+                      ),
                       right: itemButton(
-                          onPressed: () => showCustomRepeat(request),
-                          label: localizations.customRepeat,
-                          icon: Icons.repeat),
+                        onPressed: () => showCustomRepeat(request),
+                        label: localizations.customRepeat,
+                        icon: Icons.repeat,
+                      ),
                     ),
                     //favorite and edit
                     menuItem(
                       left: itemButton(
-                          onPressed: () {
-                            FavoriteStorage.addFavorite(widget.request);
-                            FlutterToastr.show(localizations.addSuccess, availableContext);
-                            Navigator.maybePop(availableContext);
-                          },
-                          label: localizations.favorite,
-                          icon: Icons.favorite_outline),
+                        onPressed: () {
+                          FavoriteStorage.addFavorite(widget.request);
+                          FlutterToastr.show(localizations.addSuccess, availableContext);
+                          Navigator.maybePop(availableContext);
+                        },
+                        label: localizations.favorite,
+                        icon: Icons.favorite_outline,
+                      ),
                       right: itemButton(
-                          onPressed: () async {
-                            await Navigator.maybePop(availableContext);
+                        onPressed: () async {
+                          await Navigator.maybePop(availableContext);
 
-                            var pageRoute = MaterialPageRoute(
-                                builder: (context) =>
-                                    MobileRequestEditor(request: widget.request, proxyServer: widget.proxyServer));
-                            Navigator.push(getContext(), pageRoute);
-                          },
-                          label: localizations.editRequest,
-                          icon: Icons.replay_outlined),
+                          var pageRoute = MaterialPageRoute(
+                            builder: (context) =>
+                                MobileRequestEditor(request: widget.request, proxyServer: widget.proxyServer),
+                          );
+                          Navigator.push(getContext(), pageRoute);
+                        },
+                        label: localizations.editRequest,
+                        icon: Icons.replay_outlined,
+                      ),
                     ),
                     //script and rewrite
                     menuItem(
                       left: itemButton(
-                          onPressed: () async {
-                            Navigator.maybePop(availableContext);
+                        onPressed: () async {
+                          Navigator.maybePop(availableContext);
 
-                            var scriptManager = await ScriptManager.instance;
-                            var url = request.domainPath;
-                            var scriptItem = scriptManager.list.firstWhereOrNull((it) => it.urls.contains(url));
-                            String? script = scriptItem == null ? null : await scriptManager.getScript(scriptItem);
+                          var scriptManager = await ScriptManager.instance;
+                          var url = request.domainPath;
+                          var scriptItem = scriptManager.list.firstWhereOrNull((it) => it.urls.contains(url));
+                          String? script = scriptItem == null ? null : await scriptManager.getScript(scriptItem);
 
-                            var pageRoute = MaterialPageRoute(
-                                builder: (context) => ScriptEdit(
-                                    scriptItem: scriptItem,
-                                    script: script,
-                                    urls: scriptItem?.urls ?? [url],
-                                    title: request.hostAndPort?.host));
+                          var pageRoute = MaterialPageRoute(
+                            builder: (context) => ScriptEdit(
+                              scriptItem: scriptItem,
+                              script: script,
+                              urls: scriptItem?.urls ?? [url],
+                              title: request.hostAndPort?.host,
+                            ),
+                          );
 
-                            Navigator.push(getContext(), pageRoute);
-                          },
-                          label: localizations.script,
-                          icon: Icons.javascript_outlined),
+                          Navigator.push(getContext(), pageRoute);
+                        },
+                        label: localizations.script,
+                        icon: Icons.javascript_outlined,
+                      ),
                       right: itemButton(
-                          onPressed: () async {
-                            Navigator.maybePop(availableContext);
-                            bool isRequest = response == null;
-                            var requestRewrites = await RequestRewriteManager.instance;
+                        onPressed: () async {
+                          Navigator.maybePop(availableContext);
+                          bool isRequest = response == null;
+                          var requestRewrites = await RequestRewriteManager.instance;
 
-                            var ruleType = isRequest ? RuleType.requestReplace : RuleType.responseReplace;
-                            var rule = requestRewrites.getRequestRewriteRule(request, ruleType);
+                          var ruleType = isRequest ? RuleType.requestReplace : RuleType.responseReplace;
+                          var rule = requestRewrites.getRequestRewriteRule(request, ruleType);
 
-                            var rewriteItems = await requestRewrites.getRewriteItems(rule);
+                          var rewriteItems = await requestRewrites.getRewriteItems(rule);
 
-                            var pageRoute = MaterialPageRoute(
-                                builder: (_) => RewriteRule(rule: rule, items: rewriteItems, request: request));
-                            var context = availableContext;
-                            if (context.mounted) Navigator.push(context, pageRoute);
-                          },
-                          label: localizations.requestRewrite,
-                          icon: Icons.edit_outlined),
+                          var pageRoute = MaterialPageRoute(
+                            builder: (_) => RewriteRule(rule: rule, items: rewriteItems, request: request),
+                          );
+                          var context = availableContext;
+                          if (context.mounted) Navigator.push(context, pageRoute);
+                        },
+                        label: localizations.requestRewrite,
+                        icon: Icons.edit_outlined,
+                      ),
                     ),
                     menuItem(
                       left: itemButton(
-                          onPressed: () {
-                            highlightColor = Theme.of(availableContext).colorScheme.primary;
-                            Navigator.maybePop(availableContext);
-                          },
-                          label: localizations.highlight,
-                          icon: Icons.highlight_outlined),
+                        onPressed: () {
+                          highlightColor = Theme.of(availableContext).colorScheme.primary;
+                          Navigator.maybePop(availableContext);
+                        },
+                        label: localizations.highlight,
+                        icon: Icons.highlight_outlined,
+                      ),
                       right: itemButton(
-                          onPressed: () {
-                            AppConfiguration.current?.autoReadEnabled = !AppConfiguration.current!.autoReadEnabled;
-                            highlightColor = Colors.grey;
-                            Navigator.maybePop(availableContext);
-                          },
-                          label: localizations.autoRead,
-                          icon: AppConfiguration.current?.autoReadEnabled == true
-                              ? Icons.check_box_outlined
-                              : Icons.check_box_outline_blank_outlined),
+                        onPressed: () {
+                          AppConfiguration.current?.autoReadEnabled = !AppConfiguration.current!.autoReadEnabled;
+                          highlightColor = Colors.grey;
+                          Navigator.maybePop(availableContext);
+                        },
+                        label: localizations.autoRead,
+                        icon: AppConfiguration.current?.autoReadEnabled == true
+                            ? Icons.check_box_outlined
+                            : Icons.check_box_outline_blank_outlined,
+                      ),
                     ),
                     SizedBox(height: 1),
                     menuItem(
                       left: itemButton(
-                          onPressed: () {
-                            widget.selectionController.toggle(request.requestId);
-                            Navigator.maybePop(availableContext);
-                          },
-                          label: localizations.select,
-                          icon: Icons.checklist_rtl_outlined),
+                        onPressed: () {
+                          widget.selectionController.toggle(request.requestId);
+                          Navigator.maybePop(availableContext);
+                        },
+                        label: localizations.select,
+                        icon: Icons.checklist_rtl_outlined,
+                      ),
                       right: itemButton(
-                          onPressed: () {
-                            widget.onRemove?.call(request);
-                            FlutterToastr.show(localizations.deleteSuccess, availableContext);
-                            Navigator.maybePop(availableContext);
-                          },
-                          label: localizations.delete,
-                          icon: Icons.delete_outline),
+                        onPressed: () {
+                          widget.onRemove?.call(request);
+                          FlutterToastr.show(localizations.deleteSuccess, availableContext);
+                          Navigator.maybePop(availableContext);
+                        },
+                        label: localizations.delete,
+                        icon: Icons.delete_outline,
+                      ),
                     ),
                   ],
-          )),
-        ]).then((value) {
+          ),
+        ),
+      ],
+    ).then((value) {
       selected = false;
       if (mounted) setState(() {});
     });
@@ -454,11 +404,15 @@ class RequestRowState extends State<RequestRow> {
   Future<void> showCustomRepeat(HttpRequest request) async {
     await Navigator.maybePop(availableContext);
     var pageRoute = MaterialPageRoute(
-        builder: (context) => futureWidget(SharedPreferences.getInstance(),
-            (prefs) => MobileCustomRepeat(
-                onScheduled: (cfg) =>
-                    ReplayTaskManager.instance.start(request: request, action: () => onRepeat(request), config: cfg),
-                prefs: prefs)));
+      builder: (context) => futureWidget(
+        SharedPreferences.getInstance(),
+        (prefs) => MobileCustomRepeat(
+          onScheduled: (cfg) =>
+              ReplayTaskManager.instance.start(request: request, action: () => onRepeat(request), config: cfg),
+          prefs: prefs,
+        ),
+      ),
+    );
 
     Navigator.push(getContext(), pageRoute);
   }
@@ -473,21 +427,31 @@ class RequestRowState extends State<RequestRow> {
     }
   }
 
-  Widget itemButton(
-      {required String label, required IconData icon, required Function() onPressed, double iconSize = 20}) {
+  Widget itemButton({
+    required String label,
+    required IconData icon,
+    required Function() onPressed,
+    double iconSize = 20,
+  }) {
     var theme = Theme.of(context);
     var style = theme.textTheme.bodyMedium;
     return TextButton.icon(
-        onPressed: onPressed,
-        label: Text(label, style: style),
-        icon: Icon(icon, size: iconSize, color: theme.colorScheme.primary.withValues(alpha: 0.65)));
+      onPressed: onPressed,
+      label: Text(label, style: style),
+      icon: Icon(icon, size: iconSize, color: theme.colorScheme.primary.withValues(alpha: 0.65)),
+    );
   }
 
   Widget menuItem({required Widget left, required Widget right}) {
     return Row(
       children: [
-        SizedBox(width: 130, child: Align(alignment: Alignment.centerLeft, child: left)),
-        Expanded(child: Align(alignment: Alignment.centerLeft, child: right))
+        SizedBox(
+          width: 130,
+          child: Align(alignment: Alignment.centerLeft, child: left),
+        ),
+        Expanded(
+          child: Align(alignment: Alignment.centerLeft, child: right),
+        ),
       ],
     );
   }

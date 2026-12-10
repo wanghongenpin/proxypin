@@ -156,7 +156,8 @@ class HttpBodyState extends State<HttpBodyWidget> {
         : [RuleType.responseReplace, RuleType.responseUpdate];
 
     var requestRewrites = await RequestRewriteManager.instance;
-    rewriteEnabled.value = requestRewrites.getRewriteRule(request.domainPath, types) != null;
+    rewriteEnabled.value =
+        requestRewrites.getRewriteRule(request.domainPath, types, method: request.method) != null;
   }
 
   /// 按键事件
