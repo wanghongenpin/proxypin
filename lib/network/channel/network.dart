@@ -26,9 +26,13 @@ import 'package:proxypin/network/channel/channel_dispatcher.dart';
 import 'package:proxypin/network/components/host_filter.dart';
 import 'package:proxypin/network/components/manager/client_cert_manager.dart';
 import 'package:proxypin/network/handle/relay_handle.dart';
+import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/network/mqtt/protocol_sniffer.dart';
 import 'package:proxypin/network/socks/socks5.dart';
 import 'package:proxypin/network/util/attribute_keys.dart';
+import 'package:proxypin/network/util/cert/emudhra.dart';
+import 'package:proxypin/network/util/cert/legacy_chain_selector.dart';
+import 'package:proxypin/network/util/client_hello.dart';
 import 'package:proxypin/network/util/crts.dart';
 import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/network/util/process_info.dart';
@@ -198,6 +202,27 @@ class Server extends Network {
     var hostAndPort = channelContext.host;
     String? serviceName = TLS.getDomain(data) ?? hostAndPort?.host;
     Channel? remoteChannel;
+
+    // 在任何 await 之前固定本次连接的模式和 CONNECT UA，避免配置更新或后续请求造成串用。
+    final configuredChain = configuration.emudhraChain;
+    final connectRequest = channelContext.currentRequest;
+    final connectUserAgent = configuredChain == EmudhraChains.auto &&
+            connectRequest != null &&
+            connectRequest.method == HttpMethod.connect
+        ? connectRequest.headers.get('User-Agent')
+        : null;
+    TlsClientHello? clientHello;
+    if (configuredChain == EmudhraChains.auto) {
+      clientHello = TlsClientHello.parse(data);
+    }
+    final selectedChainId = LegacyChainSelector.resolve(configuredChain,
+        clientHello: clientHello, userAgent: connectUserAgent);
+    if (configuredChain == EmudhraChains.auto) {
+      logger.d('[${channelContext.clientChannel?.id}] $serviceName auto legacy chain: '
+          '${selectedChainId ?? 'normal'}, ja3: ${clientHello?.ja3Hash ?? 'unavailable'}, '
+          'ua: ${connectUserAgent == null ? 'absent' : 'present'}');
+    }
+
     try {
       bool isHttp = true;
 
@@ -243,7 +268,7 @@ class Server extends Network {
       }
 
       //ssl自签证书
-      var certificate = await CertificateManager.getCertificateContext(serviceName!);
+      var certificate = await CertificateManager.getCertificateContext(serviceName!, chainId: selectedChainId);
       var selectedProtocol = remoteChannel?.selectedProtocol;
 
       final offeredProtocols = TLS.supportProtocols(data);
@@ -290,7 +315,9 @@ class Server extends Network {
       //客户端ssl验证失败时, 拉取远程服务器真实证书重新生成叶子证书, 客户端重连后即可通过校验
       if (error is TlsException && serviceName != null) {
         try {
-          var refreshed = await CertificateManager.generateByRemoteCert(serviceName, remoteChannel?.peerCertificate);
+          var refreshed = await CertificateManager.generateByRemoteCert(
+              serviceName, remoteChannel?.peerCertificate,
+              chainId: selectedChainId);
           if (refreshed) {
             logger.i('[${channelContext.clientChannel?.id}] $serviceName regenerate certificate by remote cert');
           }

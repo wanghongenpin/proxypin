@@ -1474,6 +1474,30 @@ abstract class AppLocalizations {
   /// **'Client Certificate (mTLS)'**
   String get clientCertificate;
 
+  /// No description provided for @legacyCaChainAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto (client matching)'**
+  String get legacyCaChainAuto;
+
+  /// No description provided for @legacyCaChainAutoShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get legacyCaChainAutoShort;
+
+  /// No description provided for @legacyCaChainOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get legacyCaChainOff;
+
+  /// No description provided for @legacyCaChainTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing chain'**
+  String get legacyCaChainTitle;
+
   /// No description provided for @importClientCert.
   ///
   /// In en, this message translates to:

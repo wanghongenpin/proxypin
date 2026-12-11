@@ -709,6 +709,18 @@ class AppLocalizationsTh extends AppLocalizations {
   String get clientCertificate => 'Client Certificate (mTLS)';
 
   @override
+  String get legacyCaChainAuto => 'Auto (client matching)';
+
+  @override
+  String get legacyCaChainAutoShort => 'Auto';
+
+  @override
+  String get legacyCaChainOff => 'Off';
+
+  @override
+  String get legacyCaChainTitle => 'Signing chain';
+
+  @override
   String get importClientCert => 'Import Client Certificate(.p12)';
 
   @override

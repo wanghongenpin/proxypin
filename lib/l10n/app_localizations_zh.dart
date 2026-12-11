@@ -706,6 +706,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get clientCertificate => '客户端证书 (mTLS)';
 
   @override
+  String get legacyCaChainAuto => '自动（按客户端匹配）';
+
+  @override
+  String get legacyCaChainAutoShort => '自动';
+
+  @override
+  String get legacyCaChainOff => '关闭';
+
+  @override
+  String get legacyCaChainTitle => '签名链';
+
+  @override
   String get importClientCert => '导入客户端证书 (.p12)';
 
   @override
@@ -2189,6 +2201,18 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get importCaP12 => '匯入根憑證 (.p12)';
+
+  @override
+  String get legacyCaChainAuto => '自動（按用戶端匹配）';
+
+  @override
+  String get legacyCaChainAutoShort => '自動';
+
+  @override
+  String get legacyCaChainOff => '關閉';
+
+  @override
+  String get legacyCaChainTitle => '簽章鏈';
 
   @override
   String get trustCa => '信任憑證';

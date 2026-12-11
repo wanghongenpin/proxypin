@@ -7,6 +7,7 @@ import 'package:flutter_toastr/flutter_toastr.dart';
 import 'package:proxypin/network/bin/server.dart';
 import 'package:proxypin/network/util/crts.dart';
 import 'package:proxypin/network/util/logger.dart';
+import 'package:proxypin/ui/component/legacy_ca_chain_setting.dart';
 import 'package:proxypin/ui/component/svg_icon.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/desktop/ssl/client_cert.dart';
@@ -65,10 +66,13 @@ class _SslState extends State<SslWidget> {
           exportMenu(),
           importMenu(),
           const Divider(thickness: 0.3, height: 3),
+          LegacyCaChainSetting(configuration: widget.proxyServer.configuration, desktop: true),
+          const Divider(thickness: 0.3, height: 3),
           item(localizations.generateCA, onPressed: () async {
             showConfirmDialog(context, title: localizations.generateCA, content: localizations.generateCADescribe,
                 onConfirm: () async {
               await CertificateManager.generateNewRootCA();
+              await _clearLegacyChain();
               if (context.mounted) FlutterToastr.show(localizations.success, context);
             });
           }),
@@ -77,10 +81,16 @@ class _SslState extends State<SslWidget> {
                 title: localizations.resetDefaultCA,
                 content: localizations.resetDefaultCADescribe, onConfirm: () async {
               await CertificateManager.resetDefaultRootCA();
+              await _clearLegacyChain();
               if (context.mounted) FlutterToastr.show(localizations.success, context);
             });
           }),
         ]);
+  }
+
+  Future<void> _clearLegacyChain() async {
+    await widget.proxyServer.configuration.clearLegacyChain();
+    if (mounted) setState(() {});
   }
 
   //import method
@@ -114,6 +124,7 @@ class _SslState extends State<SslWidget> {
                         var bytes = await file.readAsBytes();
                         try {
                           await CertificateManager.importPkcs12(bytes, password);
+                          await _clearLegacyChain();
                           if (context.mounted) {
                             FlutterToastr.show(localizations.success, context);
                             Navigator.pop(context);
