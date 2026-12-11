@@ -51,6 +51,9 @@ class CertificateManager {
   static final ExpiringCache<String, X509CertificateData> _remoteCertMap =
       ExpiringCache<String, X509CertificateData>(const Duration(minutes: 15));
 
+  /// 已把远程证书应用到哪些 host+签名链上下文；远程证书数据本身仍按 host 共享。
+  static final Set<String> _remoteCertApplied = {};
+
   /// 服务端密钥
   static AsymmetricKeyPair _serverKeyPair = CryptoUtils.generateRSAKeyPair();
 
@@ -84,6 +87,7 @@ class CertificateManager {
   static void cleanCache() {
     _certificateMap.clear();
     _remoteCertMap.clear();
+    _remoteCertApplied.clear();
   }
 
   /// 获取域名自签名证书；[chainId] 必须是本次连接在握手前解析出的固定兼容链。
@@ -108,21 +112,25 @@ class CertificateManager {
   /// [peerCertificate] 远程服务器证书(来自 [SecureSocket.peerCertificate])
   /// [chainId] 失败连接本次使用的兼容链；重新生成时不能改用其他签名者
   ///
-  /// 返回 true 表示成功拉取并刷新了证书缓存; 若已经针对该域名拉取过, 或解析失败, 返回 false
+  /// 返回 true 表示成功刷新了当前链的证书缓存; 若该链已应用过远程证书, 或解析失败, 返回 false
   static Future<bool> generateByRemoteCert(String host, X509Certificate? peerCertificate,
       {String? chainId}) async {
     if (peerCertificate == null) {
       return false;
     }
 
-    //同一域名只拉取一次, 避免重连风暴
-    if (_remoteCertMap.containsKey(host)) {
+    var cacheKey = _cacheKey(host, EmudhraChains.byId(chainId)?.id);
+    var remoteCert = _remoteCertMap[host];
+    //同一域名只拉取一次远程证书；但不同签名链的上下文需要分别应用这份证书。
+    if (remoteCert != null && _remoteCertApplied.contains(cacheKey)) {
       return false;
     }
 
     try {
-      var remoteCert = X509Utils.x509CertificateFromPem(peerCertificate.pem);
-      _remoteCertMap[host] = remoteCert;
+      if (remoteCert == null) {
+        remoteCert = X509Utils.x509CertificateFromPem(peerCertificate.pem);
+        _remoteCertMap[host] = remoteCert;
+      }
 
       if (_state != StartState.initialized) {
         await initCAConfig();
@@ -155,7 +163,13 @@ class CertificateManager {
       ..allowLegacyUnsafeRenegotiation = true
       ..usePrivateKeyBytes(CryptoUtils.encodeRSAPrivateKeyToPemPkcs1(rsaPrivateKey).codeUnits);
 
-    _certificateMap[_cacheKey(host, legacy?.id)] = securityContext;
+    var cacheKey = _cacheKey(host, legacy?.id);
+    _certificateMap[cacheKey] = securityContext;
+    if (remoteCert == null) {
+      _remoteCertApplied.remove(cacheKey);
+    } else {
+      _remoteCertApplied.add(cacheKey);
+    }
     return securityContext;
   }
 

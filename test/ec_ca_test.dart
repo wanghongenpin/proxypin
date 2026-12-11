@@ -505,7 +505,28 @@ void main() {
     var normalCaPem = CertificateManager.caCert!.plain!;
     expect(_issuerDnBytesOf(leafPem), X509Utils.subjectDnBytesFromPem(normalCaPem));
     expect(_issuerDnBytesOf(leafPem), isNot(EmudhraChains.all.first.issuerDnBytes));
+
+    // 一个链拉取并应用远程证书后，其他已缓存的链也必须能应用同一份远程证书。
+    var peer = _TestPeerCertificate(ecCaCertPem);
+    expect(await CertificateManager.generateByRemoteCert('example.com', peer, chainId: firstChain), isTrue);
+    var firstRemoteContext = CertificateManager.get('example.com', chainId: firstChain);
+    expect(firstRemoteContext, isNot(same(firstContext)));
+    expect(await CertificateManager.generateByRemoteCert('example.com', peer, chainId: firstChain), isFalse);
+
+    expect(await CertificateManager.generateByRemoteCert('example.com', peer, chainId: secondChain), isTrue);
+    expect(CertificateManager.get('example.com', chainId: secondChain), isNot(same(secondContext)));
+    expect(await CertificateManager.generateByRemoteCert('example.com', peer, chainId: secondChain), isFalse);
   });
+}
+
+class _TestPeerCertificate implements X509Certificate {
+  @override
+  final String pem;
+
+  _TestPeerCertificate(this.pem);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 int _indexOfBytes(List<int> haystack, List<int> needle) {
