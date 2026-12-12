@@ -148,7 +148,7 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
       }));
     }
 
-    if (widget.appConfiguration.upgradeNoticeV41) {
+    if (widget.appConfiguration.upgradeNoticeV42) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         showUpgradeNotice();
       });
@@ -369,26 +369,24 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
 
     String content = isCN
         ? '提示：默认不会开启HTTPS抓包，请安装证书后再开启HTTPS抓包。\n\n'
-            '1. 内置 MCP 服务增强：可自定义监听地址并设置访问令牌保护，支持查看 WebSocket 二进制消息，敏感信息脱敏与工具说明更完善；\n'
-            '2. 十六进制（Hex）查看器浏览大内容更流畅，请求体页签切换后不再丢失浏览位置，并新增格式化文本与 CSS 预览；\n'
-            '3. 历史记录支持多选与全选，可批量管理请求；\n'
-            '4. 新增 AMOLED 纯黑主题；\n'
-            '5. 搜索体验优化，详情中过长的 Cookie 名称会自动换行显示；\n'
-            '6. 修复连接关闭后资源未及时释放导致的占用累积、请求内容偶发显示旧数据等稳定性问题；\n'
-            '7. 优化 Windows 多窗口：窗口在不同缩放比例的显示器之间移动时尺寸不再出错，新窗口打开时不再闪烁；\n'
-            '8. 修复安卓小窗模式下系统代理设置失效、Linux 版打包失败、检查更新偶发失败等问题，并新增更多界面语言。\n'
+            '1. 搜索条件支持记忆，重启后自动恢复（可在设置中开启）；\n'
+            '2. 移动端请求列表改为紧凑布局，方法、状态码和路径展示更清晰；\n'
+            '3. 自定义 CA 支持 EC 私钥和多级证书链，新增 eMudhra 兼容签名链（默认关闭）；\n'
+            '4. 优化 VPN 隧道与地址选择，远程脚本缓存支持持久化；\n'
+            '5. 修复 HTTP 压缩图片的预览与导出、WebSocket 二进制导出，以及重写/重定向的 HTTP 方法匹配；\n'
+            '6. 修复响应长时间等待、外部代理交接、代理重启及系统代理恢复问题；\n'
+            '7. Windows 再次启动时激活已有窗口，修复桌面多选状态残留。\n'
         : 'Note: HTTPS capture is disabled by default — please install the certificate before enabling HTTPS capture.\n\n'
-            '1. Improved the built-in MCP server: customizable listen address with access-token protection, binary WebSocket message support, and better sensitive-data redaction and tool documentation;\n'
-            '2. Smoother Hex viewer for large content; body tabs now keep their position when switching, with new formatted-text and CSS preview views;\n'
-            '3. History items support multi-select and select-all for batch management;\n'
-            '4. Added an AMOLED black theme;\n'
-            '5. Smoother search experience; long cookie names now wrap automatically in the details view;\n'
-            '6. Fixed resource buildup after connections close, request content occasionally showing stale data, and other stability issues;\n'
-            '7. Improved Windows multi-window behavior: windows keep the correct size when moved across monitors with different scaling, and no longer flicker when opening;\n'
-            '8. Fixed the system proxy being reset in Android window mode, Linux package builds, and occasional update-check failures; added more UI languages.\n';
+            '1. Remember search conditions and restore them after restart (optional in Settings);\n'
+            '2. Compact mobile request list with clearer method, status and path details;\n'
+            '3. Custom CA supports EC keys and certificate chains; added eMudhra signing chain (off by default);\n'
+            '4. Improved VPN tunnels and address selection; persistent remote script cache;\n'
+            '5. Fixed HTTP-compressed image preview/export, binary WebSocket export and method matching in rewrite/redirect;\n'
+            '6. Fixed long response waits, external proxy handoff, proxy restart and system proxy restoration issues;\n'
+            '7. Relaunching Windows now activates the existing window; fixed stale desktop multi-selection state.\n';
     showAlertDialog(isCN ? '更新内容V${AppConfiguration.version}' : "What's new in V${AppConfiguration.version}", content,
         () {
-      widget.appConfiguration.upgradeNoticeV41 = false;
+      widget.appConfiguration.upgradeNoticeV42 = false;
       widget.appConfiguration.flushConfig();
     });
   }

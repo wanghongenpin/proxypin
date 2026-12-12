@@ -1,0 +1,7 @@
+- Remember and restore search after restart
+- Compact mobile list with clearer method/status/path
+- Custom CA EC keys/chains; eMudhra signing chain
+- Improved VPN tunnels/address selection; persistent script cache
+- Fixed compressed image preview/export, WebSocket export and rewrite matching
+- Fixed response waits, proxy handoff/restart and system proxy restoration
+- Windows relaunch activates existing window; fixed stale multi-selection

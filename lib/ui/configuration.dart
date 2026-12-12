@@ -67,7 +67,7 @@ class ThemeModel {
 }
 
 class AppConfiguration {
-  static const String version = "1.4.1";
+  static const String version = "1.4.2";
 
   ValueNotifier<bool> globalChange = ValueNotifier(false);
 
@@ -98,7 +98,7 @@ class AppConfiguration {
   Locale? _language;
 
   //是否显示更新内容公告
-  bool upgradeNoticeV41 = true;
+  bool upgradeNoticeV42 = true;
 
   /// 是否启用画中画
   ValueNotifier<bool> pipEnabled = ValueNotifier(Platform.isAndroid);
@@ -293,7 +293,7 @@ class AppConfiguration {
       );
       _theme.color = config['themeColor'] ?? "Blue";
 
-      upgradeNoticeV41 = config['upgradeNoticeV41'] ?? true;
+      upgradeNoticeV42 = config['upgradeNoticeV42'] ?? true;
       _language = config['language'] == null
           ? null
           : Locale.fromSubtags(languageCode: config['language'], scriptCode: config['languageScript']);
@@ -369,7 +369,7 @@ class AppConfiguration {
       'themeColor': _theme.color,
       'useMaterial3': _theme.useMaterial3,
       'useAmoled': _theme.useAmoled,
-      'upgradeNoticeV41': upgradeNoticeV41,
+      'upgradeNoticeV42': upgradeNoticeV42,
       "language": _language?.languageCode,
       "languageScript": _language?.scriptCode,
       "headerViewMode": headerViewMode,
