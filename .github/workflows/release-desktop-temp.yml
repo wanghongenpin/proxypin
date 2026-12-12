@@ -1,0 +1,62 @@
+name: Build desktop packages for v1.4.2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e559b887363abb3ae69f901bfc1b442180595e64
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+          cache: true
+      - name: Install fastforge
+        run: dart pub global activate fastforge 0.6.14
+      - name: Build Windows zip
+        run: fastforge release --name release --jobs windows-zip
+      - name: Build Windows installer
+        run: fastforge release --name release --jobs windows-exe --skip-clean
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-packages
+          path: |
+            dist/**/*.zip
+            dist/**/*setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e559b887363abb3ae69f901bfc1b442180595e64
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+          cache: true
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev libayatana-appindicator3-dev
+      - name: Build Linux bundle
+        run: flutter build linux --release
+      - name: Package deb
+        run: bash linux/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-deb
+          path: build/linux/x64/release/package/proxypin-linux.deb
+          if-no-files-found: error
+          retention-days: 7
