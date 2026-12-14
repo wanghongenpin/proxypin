@@ -25,6 +25,48 @@ class ChannelContext {
   //和远程服务端的连接
   Channel? serverChannel;
 
+  /// 重定向等临时上游使用独立 context 时，指向其所属的客户端连接 context。
+  /// 临时上游不能污染主连接的 [serverChannel]，否则同一客户端的下一个请求
+  /// 会被复用到重定向目标（可能是另一个 host）。
+  ChannelContext? parentContext;
+
+  /// 主连接上由重定向创建的临时上游，客户端断开时需要一并关闭。
+  final Set<Channel> _auxiliaryChannels = {};
+
+  /// 客户端连接已进入 inactive 回调；用于拒绝该窗口内新建的临时上游。
+  bool clientInactive = false;
+
+  /// 临时上游是否已把最终响应写回客户端。用于区分正常响应后的关闭和
+  /// 响应前的上游断开。
+  bool responseDelivered = false;
+
+  void addAuxiliaryChannel(Channel channel) => _auxiliaryChannels.add(channel);
+
+  void removeAuxiliaryChannel(Channel channel) => _auxiliaryChannels.remove(channel);
+
+  void closeAuxiliaryChannels() {
+    final channels = _auxiliaryChannels.toList();
+    _auxiliaryChannels.clear();
+    for (final channel in channels) {
+      channel.close();
+    }
+  }
+
+  /// 为重定向等独立上游创建子 context。客户端通道和事件监听仍与主连接共享，
+  /// 但上游连接、协议状态和 h2 stream 状态互不影响。
+  ChannelContext createAuxiliaryContext(HttpRequest request) {
+    final clientProtocol = clientChannel?.selectedProtocol;
+    final h2Client = clientProtocol == 'h2' || clientProtocol == 'h2-14' || request.protocolVersion == 'HTTP/2';
+    final context = ChannelContext()
+      ..clientChannel = clientChannel
+      ..listener = listener
+      ..parentContext = this
+      ..forceHttp1Upstream = true
+      ..currentRequest = request;
+    if (h2Client) context._pendingTranslatedRequest = request;
+    return context;
+  }
+
   // 明文连接没有ALPN，识别完整前置帧后由两端编解码器共用此状态。
   bool isHttp2PriorKnowledge = false;
   final BytesBuilder _pendingHttp2Frames = BytesBuilder();
@@ -35,12 +77,20 @@ class ChannelContext {
   final _forwardedHttp2Streams = <int>{};
   final _pendingHttp2StreamFrames = <int, BytesBuilder>{};
 
+  /// 临时上游固定使用 HTTP/1.1 编解码（如重定向），即使它是明文连接，
+  /// 也需要把 h2 客户端的请求/响应翻译成 h1。
+  bool forceHttp1Upstream = false;
+
   /// 客户端 ALPN 协商了 h2，但上游 TLS 未选择 h2（h1-only 服务器或中间盒），
   /// 需要 h2 ↔ HTTP/1.1 协议转换。仅适用于 TLS ALPN 场景；
   /// 明文 h2c prior-knowledge 走原文转发，不在此列。
   bool get isHttp2Translation {
     final clientProtocol = clientChannel?.selectedProtocol;
-    if (clientProtocol != 'h2' && clientProtocol != 'h2-14') return false;
+    final clientIsH2 = clientProtocol == 'h2' || clientProtocol == 'h2-14';
+    if (forceHttp1Upstream) {
+      return clientIsH2 || currentRequest?.protocolVersion == 'HTTP/2';
+    }
+    if (!clientIsH2) return false;
     final server = serverChannel;
     if (server == null || !server.isSsl) return false;
     final serverProtocol = server.selectedProtocol;
