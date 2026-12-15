@@ -48,6 +48,7 @@ class AppColors {
   static const mcp = Color(0xFF8A6DB8); // MCP 服务 · 紫
   static const preference = Color(0xFF8080C6); // 偏好设置 · 靛蓝
   static const about = Color(0xFF5A87AE); // 关于 · 钢蓝
+  static const meshPin = Color(0xFF527FCA); // MeshPin · 品牌蓝
 
   // ---- 工具箱 ----
   static const toolHttp = Color(0xFF7185D6);

@@ -1180,6 +1180,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sponsorAfdian => '爱发电赞助';
 
   @override
+  String get meshPinSubtitle => '跨设备组网与远程桌面，连接你的私有网络';
+
+  @override
   String get privacy => '隐私';
 
   @override
@@ -2618,6 +2621,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get sponsorAfdian => '愛發電贊助';
+
+  @override
+  String get meshPinSubtitle => '跨裝置組網與遠端桌面，連接你的私有網路';
 
   @override
   String get privacyPolicy => '隱私協議';

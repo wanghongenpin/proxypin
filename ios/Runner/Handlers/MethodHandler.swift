@@ -9,6 +9,7 @@ import Flutter
 import Network
 import SystemConfiguration.CaptiveNetwork
 import Security
+import StoreKit
 
 public class MethodHandler: NSObject, FlutterPlugin {
     public static let name = "com.proxypin/method"
@@ -50,9 +51,23 @@ public class MethodHandler: NSObject, FlutterPlugin {
             let ret = self.isChainTrusted(leafPem: leafPem, caPem: caPem, host: host)
 //             print("[MethodHandler] evaluateChainTrusted => \(ret)")
             result(ret)
+        case "appStoreCountryCode":
+            self.appStoreCountryCode { code in
+                result(code)
+            }
         default:
             print("[MethodHandler] method not implemented: \(call.method)")
             result(FlutterMethodNotImplemented)
+        }
+    }
+
+    // MARK: - iOS: Current App Store storefront country code
+    private func appStoreCountryCode(completion: @escaping (String?) -> Void) {
+        Task {
+            let code = await Storefront.current?.countryCode
+            DispatchQueue.main.async {
+                completion(code)
+            }
         }
     }
 

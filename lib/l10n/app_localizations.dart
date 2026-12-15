@@ -2404,6 +2404,12 @@ abstract class AppLocalizations {
   /// **'AFDIAN'**
   String get sponsorAfdian;
 
+  /// No description provided for @meshPinSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Private mesh networking and remote desktop across your devices'**
+  String get meshPinSubtitle;
+
   /// No description provided for @privacy.
   ///
   /// In en, this message translates to:

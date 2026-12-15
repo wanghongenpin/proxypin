@@ -1187,6 +1187,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sponsorAfdian => 'AFDIAN';
 
   @override
+  String get meshPinSubtitle => 'Private mesh networking and remote desktop across your devices';
+
+  @override
   String get privacy => 'Privacy';
 
   @override

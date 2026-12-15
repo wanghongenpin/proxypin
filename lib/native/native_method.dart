@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 import 'package:proxypin/network/util/logger.dart';
 
@@ -41,6 +43,19 @@ class NativeMethod {
     } on PlatformException catch (e) {
       logger.e("[NativeMethod] evaluateChainTrusted error: ${e.message}");
       return false;
+    }
+  }
+
+  /// iOS: 当前 App Store 账号所在国家/地区代码（如 CN、US），获取失败返回 null
+  static Future<String?> appStoreCountryCode() async {
+    if (!Platform.isIOS) return null;
+    try {
+      return await _channel.invokeMethod<String>('appStoreCountryCode');
+    } on PlatformException catch (e) {
+      logger.e("[NativeMethod] appStoreCountryCode error: ${e.message}");
+      return null;
+    } on MissingPluginException {
+      return null;
     }
   }
 
