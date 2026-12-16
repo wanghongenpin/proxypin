@@ -4,21 +4,18 @@ output: dist/
 artifact_name: '{{name}}-{{platform}}-{{build_name}}{{#is_installer}}-setup{{/is_installer}}{{#ext}}.{{ext}}{{/ext}}'
 
 releases:
+  # 统一使用 release 模式打包，发布包不使用 profile 模式
   - name: release
     jobs:
       - name: macos-dmg
         package:
           platform: macos
           target: dmg
-          build_args:
-            profile: true
 
       - name: windows-exe
         package:
           platform: windows
           target: exe
-          build_args:
-            profile: true
 
       - name: windows-msix
         package:
