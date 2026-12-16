@@ -70,6 +70,8 @@ void main() {
 
     expect(find.text('GET'), findsOneWidget);
     expect(find.text('200'), findsOneWidget);
+    expect(find.text('JSON'), findsOneWidget);
+    expect(find.byIcon(Icons.data_object), findsOneWidget);
     expect(find.text('#7'), findsOneWidget);
     expect(find.text('120ms'), findsOneWidget);
 
@@ -203,6 +205,34 @@ void main() {
 
     final richTexts = tester.widgetList<Text>(find.byType(Text)).map((t) => t.textSpan?.toPlainText() ?? t.data ?? '');
     expect(richTexts.any((s) => s.contains('02:05:09 PM')), isTrue);
+  });
+
+  testWidgets('falls back to request content type while response is pending', (tester) async {
+    final cache = ExpiringCache<String, Image>(const Duration(minutes: 1));
+    final req = _buildRequest(method: HttpMethod.post);
+    req.headers.set(HttpHeaders.CONTENT_TYPE, 'application/x-www-form-urlencoded');
+
+    await tester.pumpWidget(
+      _wrapTile(
+        CompactRequestTile(
+          index: 5,
+          request: req,
+          response: null,
+          displayDomain: true,
+          selected: false,
+          isSelectionMode: false,
+          isChecked: false,
+          isRead: false,
+          highlightColor: null,
+          imageCache: cache,
+          onTap: () {},
+          onLongPressStart: (_) {},
+        ),
+      ),
+    );
+
+    expect(find.text('FORM'), findsOneWidget);
+    expect(find.byIcon(Icons.list_alt), findsOneWidget);
   });
 
   testWidgets('method labels use semantic colors and MQTT stays neutral', (tester) async {

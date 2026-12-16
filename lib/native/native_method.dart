@@ -46,7 +46,7 @@ class NativeMethod {
     }
   }
 
-  /// iOS: 当前 App Store 账号所在国家/地区代码（如 CN、US），获取失败返回 null
+  /// iOS: 当前 App Store 账号所在国家/地区代码（ISO 3166-1 alpha-3，如 CHN、USA），获取失败返回 null
   static Future<String?> appStoreCountryCode() async {
     if (!Platform.isIOS) return null;
     try {
@@ -58,5 +58,4 @@ class NativeMethod {
       return null;
     }
   }
-
 }

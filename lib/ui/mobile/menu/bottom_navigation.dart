@@ -31,7 +31,6 @@ import 'package:proxypin/network/components/manager/request_rewrite_manager.dart
 import 'package:proxypin/network/components/manager/script_manager.dart';
 import 'package:proxypin/storage/histories.dart';
 import 'package:proxypin/ui/component/app_colors.dart';
-import 'package:proxypin/ui/component/meshpin_promotion.dart';
 import 'package:proxypin/ui/component/proxy_port_setting.dart';
 import 'package:proxypin/ui/component/svg_icon.dart';
 import 'package:proxypin/ui/component/utils.dart';
@@ -475,12 +474,6 @@ class _SettingPageState extends State<SettingPage> {
               navigator(context, const About());
             }, iconColor: AppColors.about),
           ]),
-          const SizedBox(height: 12),
-          menuCard(
-              context,
-              const [
-                MeshPinListTile(contentPadding: EdgeInsets.symmetric(horizontal: 14)),
-              ]),
           const SizedBox(height: 8),
         ]));
   }

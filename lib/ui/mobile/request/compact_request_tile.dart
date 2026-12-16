@@ -1,7 +1,5 @@
-import 'dart:io';
-import 'dart:typed_data';
-
 import 'package:date_format/date_format.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:proxypin/network/http/content_type.dart';
 import 'package:proxypin/network/http/http.dart';
@@ -102,8 +100,10 @@ class CompactRequestTile extends StatelessWidget {
                     ),
                     const SizedBox(width: 5),
                   ],
-                  _buildAppBadge(neutralBadgeBg, mutedColor),
-                  const SizedBox(width: 7),
+                  if (defaultTargetPlatform != TargetPlatform.iOS) ...[
+                    _buildAppBadge(neutralBadgeBg, mutedColor),
+                    const SizedBox(width: 7),
+                  ],
                   // Method (semantic color) + status code column: plain text, status colored only for 4xx/5xx
                   SizedBox(
                     width: 40,
@@ -141,7 +141,7 @@ class CompactRequestTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  // Line 1: Path + Query (or favorite alias); Line 2: Host · Type · Size · Time
+                  // Line 1: Path + Query (or favorite alias); Line 2: Type icon/label · Host · Size · Time
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -172,50 +172,29 @@ class CompactRequestTile extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         const SizedBox(height: 2.5),
-                        Text.rich(
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          TextSpan(
-                            style: TextStyle(fontSize: 11, height: 1.2, color: secondaryTextColor),
-                            children: [
-                              if (displayDomain && host.isNotEmpty) ...[
-                                TextSpan(text: host),
+                        Row(
+                          children: [
+                            // 类型固定在行首，避免长主机名把类型文字挤出可见区域
+                            if (typeLabel.isNotEmpty) ...[
+                              _buildTypeIndicator(typeLabel, isRead ? mutedColor : secondaryTextColor),
+                              Text(' · ', style: TextStyle(fontSize: 11, color: mutedColor)),
+                            ],
+                            Expanded(
+                              child: Text.rich(
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 TextSpan(
-                                  text: ' · ',
-                                  style: TextStyle(color: mutedColor),
-                                ),
-                              ],
-                              if (typeLabel.isNotEmpty) ...[
-                                TextSpan(
-                                  text: typeLabel,
-                                  style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
-                                ),
-                                TextSpan(
-                                  text: ' · ',
-                                  style: TextStyle(color: mutedColor),
-                                ),
-                              ],
-                              if (packagesSize.isNotEmpty) ...[
-                                TextSpan(
-                                  text: packagesSize,
-                                  style: TextStyle(
-                                    color: mutedColor,
-                                    fontFamily: 'monospace',
-                                    fontSize: 11,
-                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  style: TextStyle(fontSize: 11, height: 1.2, color: secondaryTextColor),
+                                  children: _buildMetaSpans(
+                                    host: host,
+                                    packagesSize: packagesSize,
+                                    time: time,
+                                    mutedColor: mutedColor,
                                   ),
                                 ),
-                                TextSpan(
-                                  text: ' · ',
-                                  style: TextStyle(color: mutedColor),
-                                ),
-                              ],
-                              TextSpan(
-                                text: time,
-                                style: TextStyle(color: mutedColor, fontFeatures: const [FontFeature.tabularFigures()]),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -349,10 +328,6 @@ class CompactRequestTile extends StatelessWidget {
   }
 
   Widget _buildAppBadge(Color neutralBadgeBg, Color mutedColor) {
-    if (Platform.isIOS) {
-      return _fallbackBadge(neutralBadgeBg, mutedColor, _contentIcon());
-    }
-
     final proc = request.processInfo;
     if (proc == null) {
       return _fallbackBadge(neutralBadgeBg, mutedColor, Icons.public);
@@ -392,10 +367,74 @@ class CompactRequestTile extends StatelessWidget {
     );
   }
 
-  IconData _contentIcon() {
+  Widget _buildTypeIndicator(String label, Color foreground) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(_typeIconData(), size: 12.5, color: foreground),
+        const SizedBox(width: 3),
+        Text(
+          label,
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            fontFamily: 'monospace',
+            height: 1.2,
+            color: foreground,
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<InlineSpan> _buildMetaSpans({
+    required String host,
+    required String packagesSize,
+    required String time,
+    required Color mutedColor,
+  }) {
+    final spans = <InlineSpan>[];
+
+    void append(String text, {TextStyle? style}) {
+      if (text.isEmpty) return;
+      if (spans.isNotEmpty) {
+        spans.add(
+          TextSpan(
+            text: ' · ',
+            style: TextStyle(color: mutedColor),
+          ),
+        );
+      }
+      spans.add(TextSpan(text: text, style: style));
+    }
+
+    if (displayDomain) {
+      append(host);
+    }
+    append(
+      packagesSize,
+      style: TextStyle(
+        color: mutedColor,
+        fontFamily: 'monospace',
+        fontSize: 11,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+    append(
+      time,
+      style: TextStyle(color: mutedColor, fontFeatures: const [FontFeature.tabularFigures()]),
+    );
+    return spans;
+  }
+
+  IconData _typeIconData() {
     if (request.protocolVersion == 'MQTT') return Icons.hub_outlined;
-    final ct = response?.contentType;
-    if (ct == null) return Icons.http;
+    if (request.isWebSocket || response?.isWebSocket == true) return Icons.sync_alt;
+    if (request.graphqlOperationName != null) return Icons.data_object;
+
+    final ct = response == null ? request.contentType : response!.contentType;
+    if (ct == ContentType.formUrl || ct == ContentType.formData) return Icons.list_alt;
     return contentMap[ct] ?? Icons.http;
   }
 
@@ -476,11 +515,12 @@ class CompactRequestTile extends StatelessWidget {
   }
 
   String _resolveTypeLabel(bool isGraphql) {
-    if (request.protocolVersion == 'MQTT') return 'MQTT';
-    if (request.isWebSocket || response?.isWebSocket == true) return 'WS';
+    // MQTT / WS 已在方法列展示，避免同一行重复出现两次
+    if (request.protocolVersion == 'MQTT' || request.isWebSocket || response?.isWebSocket == true) return '';
     if (isGraphql) return 'GQL';
-    final ct = response?.contentType;
-    if (ct == null || ct == ContentType.http) return '';
+    // 响应尚未返回时，至少展示请求体的类型（如 JSON / FORM）
+    final ct = response == null ? request.contentType : response!.contentType;
+    if (ct == ContentType.http) return '';
     if (ct == ContentType.formUrl || ct == ContentType.formData) return 'FORM';
     return ct.name.toUpperCase();
   }
