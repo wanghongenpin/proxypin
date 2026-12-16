@@ -27,6 +27,7 @@ import 'package:proxypin/network/channel/host_port.dart';
 import 'package:proxypin/network/components/host_filter.dart';
 import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/network/http/http_client.dart';
+import 'package:proxypin/network/util/process_info.dart';
 import 'package:proxypin/ui/component/model/search_model.dart';
 import 'package:proxypin/ui/component/multi_select_controller.dart';
 import 'package:proxypin/ui/component/utils.dart';
@@ -55,6 +56,7 @@ class DomainList extends StatefulWidget {
 
 class DomainListState extends State<DomainList> with AutomaticKeepAliveClientMixin {
   final ScrollController _scrollController = ScrollController();
+  final Map<String, Future<Uint8List>> _iconFutures = {};
 
   GlobalKey<RequestSequenceState> requestSequenceKey = GlobalKey<RequestSequenceState>();
   late Configuration configuration;
@@ -239,6 +241,7 @@ class DomainListState extends State<DomainList> with AutomaticKeepAliveClientMix
     final secondaryTextColor = isDark ? DarkPalette.text2 : colorScheme.onSurfaceVariant;
     final primaryTextColor = isDark ? DarkPalette.text1 : colorScheme.onSurface;
     final neutralBadgeBg = isDark ? DarkPalette.countBg : colorScheme.surfaceContainerHighest;
+    final firstRequest = value == null || value.isEmpty ? null : value.first;
 
     return Directionality(
       textDirection: TextDirection.ltr,
@@ -276,13 +279,7 @@ class DomainListState extends State<DomainList> with AutomaticKeepAliveClientMix
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                width: 27,
-                height: 27,
-                decoration: BoxDecoration(color: neutralBadgeBg, borderRadius: BorderRadius.circular(6)),
-                alignment: Alignment.center,
-                child: Icon(Icons.public, size: 14, color: mutedColor),
-              ),
+              _buildAppBadge(firstRequest?.processInfo, neutralBadgeBg, mutedColor),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -316,6 +313,46 @@ class DomainListState extends State<DomainList> with AutomaticKeepAliveClientMix
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildAppBadge(ProcessInfo? processInfo, Color neutralBadgeBg, Color mutedColor) {
+    if (processInfo == null) {
+      return _fallbackBadge(neutralBadgeBg, mutedColor, Icons.public);
+    }
+
+    final cachedIcon = processInfo.cacheIcon;
+    if (cachedIcon != null && cachedIcon.isNotEmpty) {
+      return _appIconImage(cachedIcon);
+    }
+
+    final iconFuture = _iconFutures.putIfAbsent(processInfo.id, processInfo.getIcon);
+    return FutureBuilder<Uint8List>(
+      future: iconFuture,
+      builder: (context, snapshot) {
+        final icon = snapshot.data;
+        if (icon != null && icon.isNotEmpty) {
+          return _appIconImage(icon);
+        }
+        return _fallbackBadge(neutralBadgeBg, mutedColor, Icons.apps_rounded);
+      },
+    );
+  }
+
+  Widget _appIconImage(Uint8List icon) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Image.memory(icon, width: 27, height: 27, fit: BoxFit.cover, gaplessPlayback: true),
+    );
+  }
+
+  Widget _fallbackBadge(Color neutralBadgeBg, Color mutedColor, IconData icon) {
+    return Container(
+      width: 27,
+      height: 27,
+      decoration: BoxDecoration(color: neutralBadgeBg, borderRadius: BorderRadius.circular(6)),
+      alignment: Alignment.center,
+      child: Icon(icon, size: 14, color: mutedColor),
     );
   }
 
