@@ -147,19 +147,22 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
       if (decodeResult.forward != null) {
         buffer.clearRead();
 
+        final fromHttpClient = identical(channel, channelContext.clientChannel);
         if (remoteChannel != null) {
-          var forwardBytes = decodeResult.forward!;
-          // h2 -> h1 协议转换：客户端原始 h2 帧只透传 DATA 载荷给 h1 上游，
-          // 连接前言/SETTINGS/PING/WINDOW_UPDATE 等控制帧没有 h1 对应物，剥离丢弃。
-          if (identical(channel, channelContext.clientChannel) && channelContext.isHttp2Translation) {
-            forwardBytes = channelContext.h2ToH1FrameStripper.strip(forwardBytes);
+          if (fromHttpClient && channelContext.isHttpClientHttp2) {
+            // 上游 TLS 未就绪时先缓存；翻译模式只保留 DATA 载荷。
+            await channelContext.writeHttp2ClientFrames(remoteChannel, decodeResult.forward!);
+          } else {
+            final forwardBytes = decodeResult.forward!;
+            if (forwardBytes.isNotEmpty) await remoteChannel.writeBytes(forwardBytes);
           }
-          if (forwardBytes.isNotEmpty) {
-            await remoteChannel.writeBytes(forwardBytes);
-          }
-        } else if (channelContext.isHttp2PriorKnowledge && identical(channel, channelContext.clientChannel)) {
+        } else if (fromHttpClient && channelContext.isHttpClientHttp2) {
+          // 透明 TLS 代理在首个 HEADERS 前还不知道 :authority，同样不能
+          // 丢弃 preface/SETTINGS；等上游建连后按实际协议补发。
           channelContext.bufferHttp2Frames(decodeResult.forward!);
-          await channelContext.sendInitialHttp2Settings();
+          if (channelContext.isHttp2PriorKnowledge) {
+            await channelContext.sendInitialHttp2Settings();
+          }
         } else {
           logger.d("[$channel] forward remoteChannel is null");
         }
@@ -177,6 +180,26 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
       buffer.clearRead();
 
       var data = decodeResult.data;
+
+      // 大 body 流式请求的初始 HEADERS 已转发。trailers 不能重新走请求
+      // 拦截器/监听器，也不能重发初始头部；只通过上游编码器补发尾部。
+      if (data is HttpRequest && data.encodeTrailersOnly) {
+        final streamId = data.streamId!;
+        if (channelContext.isHttp2Translation) {
+          // HTTP/1.1 没有对应的 trailing HEADERS；body 已按长度发完。
+        } else if (channelContext.isHttp2StreamForwarded(streamId)) {
+          final remoteChannel = channelContext.getAttribute(channel.id);
+          if (remoteChannel != null) {
+            await remoteChannel.write(channelContext, data);
+          }
+        } else {
+          // 初始 HEADERS 还在等待上游连接，排在已缓存的 DATA 之后发送。
+          channelContext.bufferPendingHttp2Trailers(streamId, data);
+        }
+        if (buffer.isReadable()) await channelRead(channelContext, channel, Uint8List(0));
+        return;
+      }
+
       _fillMessageMeta(channelContext, channel, data, length);
 
       if (data is HttpRequest) {

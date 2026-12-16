@@ -70,6 +70,7 @@ class _Client {
   final responses = <int, Completer<List<int>>>{};
   final bodies = <int, List<int>>{};
   final headers = <int, Map<String, String>>{};
+  final trailers = <int, Map<String, String>>{};
   final settings = Completer<void>();
   final pingAck = Completer<void>();
   bool deferSettingsAcks = false;
@@ -96,7 +97,12 @@ class _Client {
         }
         if (type == 6 && flags == 1 && !pingAck.isCompleted) pingAck.complete();
         if (type == 1) {
-          headers[stream] = {for (final header in decoder.decode(payload)) header.nameString: header.valueString};
+          final decoded = {for (final header in decoder.decode(payload)) header.nameString: header.valueString};
+          if (decoded.containsKey(':status')) {
+            headers[stream] = decoded;
+          } else {
+            trailers[stream] = decoded;
+          }
         }
         if (type == 0) bodies.putIfAbsent(stream, () => []).addAll(payload);
         if ((type == 0 || type == 1) && (flags & 1) != 0) {
@@ -200,6 +206,24 @@ void main() {
             if ((type == 0 || type == 1) && (flags & 1) != 0) {
               final request = received[stream]!;
               expect(request[':authority'], '127.0.0.1:${origin.port}');
+              if (request[':path'] == '/grpc') {
+                socket.add([
+                  ..._frame(
+                    1,
+                    4,
+                    stream,
+                    encoder.encode([Header.ascii(':status', '200'), Header.ascii('content-type', 'application/grpc')]),
+                  ),
+                  ..._frame(0, 0, stream, utf8.encode('grpc-response')),
+                  ..._frame(
+                    1,
+                    5,
+                    stream,
+                    encoder.encode([Header.ascii('grpc-status', '0'), Header.ascii('grpc-message', '')]),
+                  ),
+                ]);
+                continue;
+              }
               final reply = '${request[':path']}|${utf8.decode(requestBodies[stream] ?? [])}';
               final compressed = io.gzip.encode(utf8.encode(reply));
               socket.add([
@@ -275,6 +299,38 @@ void main() {
     expect(exported['response']['_responseAvailable'], isTrue);
     expect(exported['response']['_originalContentEncoding'], 'gzip');
     expect(exported['response']['content']['text'], '/first?q=1|');
+  });
+
+  test('gRPC trailing HEADERS complete the response and reach the client', () async {
+    final peer = await client();
+    peer.socket.add([
+      ...ascii.encode(_preface),
+      ..._frame(4, 0, 0, []),
+      ...peer.request(1, origin.port, '/grpc', body: 'request'),
+    ]);
+
+    final responseBody = await peer.responses[1]!.future.timeout(const Duration(seconds: 8));
+    expect(utf8.decode(responseBody), 'grpc-response');
+    expect(peer.headers[1]?[':status'], '200');
+    expect(peer.headers[1]?['grpc-status'], isNull);
+    expect(peer.trailers[1]?['grpc-status'], '0');
+    expect(peer.trailers[1]?['grpc-message'], '');
+
+    expect(capture.requests.single.bodyAsString, 'request');
+    final response = capture.responses.single;
+    expect(response.status.code, 200);
+    expect(response.bodyAsString, 'grpc-response');
+    expect(response.trailers?.get('grpc-status'), '0');
+    expect(response.trailers?.get('grpc-message'), '');
+
+    final exported = Har.toHar(capture.requests.single);
+    expect(exported['response']['_trailers'], [
+      {'name': 'grpc-status', 'value': '0'},
+      {'name': 'grpc-message', 'value': ''},
+    ]);
+    final restored = Har.toRequest(exported);
+    expect(restored.response?.trailers?.get('grpc-status'), '0');
+    expect(restored.response?.trailers?.get('grpc-message'), '');
   });
 
   test('redirected h2 stream uses an isolated upstream and later streams keep their origin', () async {

@@ -57,6 +57,10 @@ abstract class HttpMessage {
 
   final HttpHeaders headers = HttpHeaders();
 
+  /// HTTP/2 尾随头部（如 gRPC 的 grpc-status / grpc-message）。
+  /// 没有 trailers 时为 null；与初始 [headers] 分开保存，避免污染响应头。
+  HttpHeaders? trailers;
+
   int get contentLength => headers.contentLength;
 
   String? get requestUrl;
@@ -76,6 +80,10 @@ abstract class HttpMessage {
   /// 大 body 流式转发模式：为 true 时 encoder 只输出 headers，
   /// body 字节由上层通过 raw / forward 透传，避免累积到内存。
   bool streamingBody = false;
+
+  /// 内部转发标记：本次只编码 trailing HEADERS，不重发初始头和 body。
+  /// 用于已经以 [streamingBody] 发出初始 HEADERS 的请求。
+  bool encodeTrailersOnly = false;
 
   HttpMessage(this.protocolVersion);
 
@@ -366,6 +374,7 @@ class HttpRequest extends HttpMessage {
     request.streamId = streamId;
     request.body = body;
     request.messages = messages;
+    if (trailers != null) request.trailers = HttpHeaders()..addAll(trailers);
     return request;
   }
 
@@ -379,6 +388,7 @@ class HttpRequest extends HttpMessage {
       'protocolVersion': protocolVersion,
       'packageSize': packageSize,
       'headers': headers.toJson(),
+      if (trailers != null) 'trailers': trailers!.toJson(),
       'body': body == null ? null : String.fromCharCodes(body!),
       'requestTime': requestTime.millisecondsSinceEpoch,
       'messages': messages.map((e) => e.toJson()).toList(),
@@ -391,6 +401,9 @@ class HttpRequest extends HttpMessage {
 
     request.requestId = json['_id'] ?? request.requestId;
     request.headers.addAll(HttpHeaders.fromJson(json['headers']));
+    if (json['trailers'] is Map) {
+      request.trailers = HttpHeaders.fromJson(Map<String, dynamic>.from(json['trailers']));
+    }
     request.body = json['body']?.toString().codeUnits;
     if (json['requestTime'] != null) {
       request.requestTime = DateTime.fromMillisecondsSinceEpoch(json['requestTime']);
@@ -428,6 +441,7 @@ class HttpResponse extends HttpMessage {
   HttpResponse copy() {
     var response = HttpResponse(status, protocolVersion: protocolVersion);
     response.headers.addAll(headers);
+    if (trailers != null) response.trailers = HttpHeaders()..addAll(trailers);
     response.body = body;
     response.request = request;
     response.messages = messages;
@@ -451,6 +465,9 @@ class HttpResponse extends HttpMessage {
         protocolVersion: json['protocolVersion'])
       ..headers.addAll(HttpHeaders.fromJson(json['headers']))
       ..body = json['body']?.toString().codeUnits;
+    if (json['trailers'] is Map) {
+      httpResponse.trailers = HttpHeaders.fromJson(Map<String, dynamic>.from(json['trailers']));
+    }
     if (json['responseTime'] != null) {
       httpResponse.responseTime = DateTime.fromMillisecondsSinceEpoch(json['responseTime']);
     }
@@ -477,6 +494,7 @@ class HttpResponse extends HttpMessage {
         'reasonPhrase': status.reasonPhrase,
       },
       'headers': headers.toJson(),
+      if (trailers != null) 'trailers': trailers!.toJson(),
       'body': body == null ? null : String.fromCharCodes(body!),
       'responseTime': responseTime.millisecondsSinceEpoch,
       'messages': messages.map((e) => e.toJson()).toList(),

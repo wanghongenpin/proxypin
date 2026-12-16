@@ -43,6 +43,8 @@ class Har {
         "httpVersion": request.protocolVersion, // HTTP协议版本
         "cookies": [], // 请求携带的cookie
         "headers": _headers(request), // 请求头
+        if (request.trailers?.entries.isNotEmpty == true)
+          "_trailers": _trailers(request), // HTTP/2 尾随头部（gRPC 状态等）
         "queryString": _getQueryString(request), // 请求参数
         "postData": _getPostData(request), // 请求体
         "headersSize": -1, // 请求头大小
@@ -66,6 +68,8 @@ class Har {
       "httpVersion": request.response?.protocolVersion ?? '', // HTTP协议版本，未知不猜测
       "cookies": [], // 响应携带的cookie
       "headers": _headers(request.response), // 响应头
+      if (request.response?.trailers?.entries.isNotEmpty == true)
+        "_trailers": _trailers(request.response), // HTTP/2 尾随头部（gRPC 状态等）
       "content": {
         "size": _bodySize(request.response), // 响应体大小
         "mimeType": _getContentType(request.response?.headers.contentType), // 响应体类型
@@ -92,6 +96,7 @@ class Har {
         "httpVersion": request.protocolVersion,
         "cookies": [],
         "headers": _headers(request),
+        if (request.trailers?.entries.isNotEmpty == true) "_trailers": _trailers(request),
         "queryString": _getQueryString(request),
         "postData": _getPostData(request),
         "headersSize": -1,
@@ -124,6 +129,8 @@ class Har {
         "httpVersion": request.response?.protocolVersion ?? '',
         "cookies": [],
         "headers": _headers(request.response),
+        if (request.response?.trailers?.entries.isNotEmpty == true)
+          "_trailers": _trailers(request.response),
         "content": {
           "size": _bodySize(request.response),
           "mimeType": _getContentType(request.response?.headers.contentType),
@@ -202,6 +209,27 @@ class Har {
     return headers;
   }
 
+  static List<Map<String, String>> _trailers(HttpMessage? message) {
+    var trailers = <Map<String, String>>[];
+    message?.trailers?.forEach((name, values) {
+      for (var element in values) {
+        trailers.add({'name': name, 'value': element});
+      }
+    });
+    return trailers;
+  }
+
+  static HttpHeaders? _parseTrailers(dynamic value) {
+    if (value is! List) return null;
+    final trailers = HttpHeaders();
+    for (var element in value) {
+      if (element is Map && element['name'] != null && element['value'] != null) {
+        trailers.add(element['name'].toString(), element['value'].toString());
+      }
+    }
+    return trailers.entries.isEmpty ? null : trailers;
+  }
+
   /// har to request
   static HttpRequest toRequest(Map har) {
     var request = har['request'];
@@ -215,6 +243,7 @@ class Har {
     for (var element in headers) {
       httpRequest.headers.add(element['name'], element['value']);
     }
+    httpRequest.trailers = _parseTrailers(request['_trailers']);
     var response = har['response'];
     HttpResponse? httpResponse;
     if (response != null && response['status'] != null) {
@@ -224,6 +253,7 @@ class Har {
       for (var element in responseHeaders) {
         httpResponse.headers.add(element['name'], element['value']);
       }
+      httpResponse.trailers = _parseTrailers(response['_trailers']);
 
       var responseText = response['content']?['text'];
       if (responseText != null) {

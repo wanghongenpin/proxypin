@@ -76,6 +76,7 @@ class ChannelContext {
   final http2Requests = Http2RequestQueue();
   final _forwardedHttp2Streams = <int>{};
   final _pendingHttp2StreamFrames = <int, BytesBuilder>{};
+  final _pendingHttp2Trailers = <int, HttpRequest>{};
 
   /// 临时上游固定使用 HTTP/1.1 编解码（如重定向），即使它是明文连接，
   /// 也需要把 h2 客户端的请求/响应翻译成 h1。
@@ -158,7 +159,44 @@ class ChannelContext {
     return serverChannel;
   }
 
+  bool get isHttpClientHttp2 {
+    final protocol = clientChannel?.selectedProtocol;
+    return isHttp2PriorKnowledge || protocol == 'h2' || protocol == 'h2-14';
+  }
+
+  /// 透明 TLS 代理在首个请求到达后才连接上游。TCP 已连接但上游 TLS 尚未
+  /// 完成时也不能写入原始 h2 帧，否则会把连接前言写进明文 TCP。
+  bool canWriteHttp2ClientFrames(Channel remote) {
+    return clientChannel?.isSsl != true || remote.isSsl;
+  }
+
   void bufferHttp2Frames(List<int> bytes) => _pendingHttp2Frames.add(bytes);
+
+  /// 客户端早到的 preface/SETTINGS 等控制帧必须先于首个 HEADERS 发出。
+  /// h2 -> h1 转换没有连接前言，只能保留 DATA 载荷。
+  Future<void> writeHttp2ClientFrames(Channel remote, List<int> bytes) async {
+    if (!canWriteHttp2ClientFrames(remote)) {
+      bufferHttp2Frames(bytes);
+      return;
+    }
+    if (_pendingHttp2Frames.isNotEmpty) {
+      await flushPendingHttp2Frames(remote);
+    }
+    if (!canWriteHttp2ClientFrames(remote)) {
+      bufferHttp2Frames(bytes);
+      return;
+    }
+
+    final forwarded = isHttp2Translation ? h2ToH1FrameStripper.strip(bytes) : bytes;
+    if (forwarded.isNotEmpty) await remote.writeBytes(forwarded);
+  }
+
+  Future<void> flushPendingHttp2Frames(Channel remote) async {
+    if (_pendingHttp2Frames.isEmpty || !canWriteHttp2ClientFrames(remote)) return;
+    final bytes = _pendingHttp2Frames.takeBytes();
+    final forwarded = isHttp2Translation ? h2ToH1FrameStripper.strip(bytes) : bytes;
+    if (forwarded.isNotEmpty) await remote.writeBytes(forwarded);
+  }
 
   Future<void> sendInitialHttp2Settings() async {
     if (_http2SettingsSent) return;
@@ -198,9 +236,8 @@ class ChannelContext {
       putAttribute(clientChannel!.id, serverChannel);
       putAttribute(serverChannel!.id, clientChannel);
       // :authority到达前还不知道目标，前置帧和SETTINGS不能在此之前丢弃。
-      while (_pendingHttp2Frames.isNotEmpty) {
-        await serverChannel!.writeBytes(_pendingHttp2Frames.takeBytes());
-      }
+      // TLS 客户端要等上游握手完成后由首个请求路径再次 flush。
+      await flushPendingHttp2Frames(serverChannel!);
       return serverChannel!;
     } finally {
       _connectingServerChannel = null;
@@ -260,6 +297,13 @@ class ChannelContext {
     return true;
   }
 
+  bool isHttp2StreamForwarded(int streamId) => _forwardedHttp2Streams.contains(streamId);
+
+  /// 初始 HEADERS 尚未写往上游时，trailers 也要排在缓存的 DATA 之后。
+  void bufferPendingHttp2Trailers(int streamId, HttpRequest request) {
+    _pendingHttp2Trailers[streamId] = request;
+  }
+
   Future<void> writeForwardedRequest(Channel remote, HttpRequest request) async {
     if (request.protocolVersion != 'HTTP/2') {
       await remote.write(this, request);
@@ -274,6 +318,18 @@ class ChannelContext {
     if (translated) await beginTranslatedRequest(request);
 
     try {
+      // 客户端在首个 HEADERS 前发送的 preface/SETTINGS 可能仍在等待上游
+      // 连接或 TLS 握手；它们必须先于这里的初始 HEADERS。
+      await flushPendingHttp2Frames(remote);
+
+      // 等待上游期间可能已经收到 trailers。解码器把它们追加到同一个 request，
+      // 并设置了 encodeTrailersOnly；这里仍要先编码初始 HEADERS，不能把首次
+      // 转发误写成 trailing HEADERS。
+      if (_pendingHttp2Trailers.containsKey(streamId)) {
+        request.encodeTrailersOnly = false;
+        request.streamingBody = true;
+      }
+
       // encode/add 在首次 await 前完成，先写 HEADERS，再写之前缓存的 DATA。
       final writes = <Future<void>>[remote.write(this, request)];
       final buffered = _pendingHttp2StreamFrames.remove(streamId);
@@ -283,6 +339,11 @@ class ChannelContext {
       }
       _forwardedHttp2Streams.add(streamId);
       await Future.wait(writes);
+      final pendingTrailers = _pendingHttp2Trailers.remove(streamId);
+      if (!translated && pendingTrailers != null) {
+        pendingTrailers.encodeTrailersOnly = true;
+        await remote.write(this, pendingTrailers);
+      }
       if (translated) await waitTranslatedResponse();
     } catch (_) {
       if (translated) completeTranslatedResponse();
@@ -323,6 +384,7 @@ class ChannelContext {
     _streamDependency.remove(streamId);
     _forwardedHttp2Streams.remove(streamId);
     _pendingHttp2StreamFrames.remove(streamId);
+    _pendingHttp2Trailers.remove(streamId);
   }
 
   void put(int streamId, HeadersFrame frame) {
