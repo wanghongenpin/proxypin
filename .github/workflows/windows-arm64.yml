@@ -1,0 +1,157 @@
+name: Windows ARM64
+
+on:
+  # "published" covers both a release created as published and a draft that is
+  # published later; GitHub does not run workflows for draft releases.
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: windows-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # nativeapi 0.5.x needs Dart 3.13 (Isolate.create was removed in Dart 3.14),
+  # so stay on Flutter 3.47.x until that dependency moves on.
+  FLUTTER_VERSION: 3.47.9
+  INNO_SETUP_VERSION: 6.7.4
+  INNO_SETUP_SHA256: A549929319F9120716677C685535CA4671E4B937B5FDC87E2585F32D8EB30E8C
+  # flutter_js ships quickjs_c_bridge.dll as x64 only; build it for ARM64 from
+  # https://github.com/abner/quickjs-c-bridge at this commit.
+  QUICKJS_BRIDGE_COMMIT: 7204d9bf1afbe0550d51d7decdcce398b2c22e1a
+
+jobs:
+  build:
+    name: Build Windows ARM64 installer
+    runs-on: windows-11-arm
+    permissions:
+      contents: write # upload release assets
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter ${{ env.FLUTTER_VERSION }}
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
+          git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git $sdk
+          if ($LASTEXITCODE -ne 0) { throw 'Cloning Flutter failed' }
+          Add-Content $env:GITHUB_PATH (Join-Path $sdk 'bin')
+          & (Join-Path $sdk 'bin\flutter.bat') config --no-analytics --no-cli-animations
+          & (Join-Path $sdk 'bin\flutter.bat') --version
+
+      - name: Cache pub packages
+        uses: actions/cache@v6
+        with:
+          path: ~/AppData/Local/Pub/Cache
+          key: pub-windows-arm64-${{ env.FLUTTER_VERSION }}-${{ hashFiles('pubspec.lock') }}
+          restore-keys: pub-windows-arm64-${{ env.FLUTTER_VERSION }}-
+
+      - name: Read app version
+        id: version
+        run: |
+          $line = Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9]+\.[0-9]+\.[0-9]+)' | Select-Object -First 1
+          if (-not $line) { throw 'No version found in pubspec.yaml' }
+          $version = $line.Matches[0].Groups[1].Value
+          if ('${{ github.event_name }}' -eq 'release') {
+            $tag = '${{ github.event.release.tag_name }}'.TrimStart('v', 'V')
+            if ($tag -ne $version) {
+              Write-Output "::warning::Release tag '${{ github.event.release.tag_name }}' does not match pubspec version $version"
+            }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "name=proxypin-windows-arm64-$version" >> $env:GITHUB_OUTPUT
+
+      - name: Install dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Build
+        run: flutter build windows --release
+
+      - name: Build QuickJS bridge for ARM64
+        run: |
+          $src = Join-Path $env:RUNNER_TEMP 'quickjs-c-bridge'
+          git init -q $src
+          git -C $src fetch -q --depth 1 https://github.com/abner/quickjs-c-bridge.git $env:QUICKJS_BRIDGE_COMMIT
+          if ($LASTEXITCODE -ne 0) { throw 'Fetching quickjs-c-bridge failed' }
+          git -C $src checkout -q FETCH_HEAD
+
+          $compat = (Resolve-Path 'windows\packaging\quickjs\msvc_arm64_compat.h').Path
+          $out = Join-Path $env:RUNNER_TEMP 'quickjs-build'
+          cmake -S "$src\windows" -B $out -A ARM64 "-DCMAKE_C_FLAGS=/DWIN32 /D_WINDOWS /W1 /FI`"$compat`""
+          if ($LASTEXITCODE -ne 0) { throw 'Configuring quickjs-c-bridge failed' }
+          cmake --build $out --config Release
+          if ($LASTEXITCODE -ne 0) { throw 'Building quickjs-c-bridge failed' }
+
+          $dll = Join-Path $out 'Release\quickjs_c_bridge.dll'
+          $target = 'build\windows\arm64\runner\Release\quickjs_c_bridge.dll'
+          if (-not (Test-Path $target)) { throw "$target not found: did flutter_js stop bundling it?" }
+          Copy-Item $dll $target -Force
+          Write-Output "Replaced $target with the ARM64 build"
+
+      - name: Check binaries are ARM64
+        run: |
+          $release = 'build\windows\arm64\runner\Release'
+          $exe = Join-Path $release 'ProxyPin.exe'
+          if (-not (Test-Path $exe)) { throw "$exe not found" }
+          $bad = @()
+          Get-ChildItem $release -Recurse -Include *.exe, *.dll | ForEach-Object {
+            $bytes = [IO.File]::ReadAllBytes($_.FullName)
+            $machine = [BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3C) + 4)
+            $arch = switch ($machine) { 0xAA64 { 'ARM64' } 0x8664 { 'x64' } 0x14C { 'x86' } default { '0x{0:X4}' -f $machine } }
+            "{0,-6} {1}" -f $arch, $_.Name
+            # vcruntime140_1.dll is x64 by design in Visual Studio's ARM64 redist.
+            if ($arch -ne 'ARM64' -and $_.Name -ne 'vcruntime140_1.dll') {
+              Write-Output "::error::$($_.Name) is $arch, not ARM64"
+              $bad += $_.Name
+            }
+          }
+          if ($bad) { throw "Non-ARM64 binaries: $($bad -join ', ')" }
+
+      - name: Install Inno Setup ${{ env.INNO_SETUP_VERSION }}
+        run: |
+          $tag = 'is-' + $env:INNO_SETUP_VERSION.Replace('.', '_')
+          $installer = Join-Path $env:RUNNER_TEMP "innosetup-$env:INNO_SETUP_VERSION.exe"
+          Invoke-WebRequest "https://github.com/jrsoftware/issrc/releases/download/$tag/innosetup-$env:INNO_SETUP_VERSION.exe" -OutFile $installer
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash
+          if ($hash -ne $env:INNO_SETUP_SHA256) { throw "Inno Setup installer hash mismatch: $hash" }
+          $dir = Join-Path $env:RUNNER_TEMP 'innosetup'
+          $p = Start-Process $installer -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER', '/PORTABLE=1', "/DIR=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Inno Setup install failed: $($p.ExitCode)" }
+          if (-not (Test-Path "$dir\ISCC.exe")) { throw 'ISCC.exe not found after install' }
+          "ISCC=$dir\ISCC.exe" >> $env:GITHUB_ENV
+
+      - name: Package installer
+        run: |
+          $source = (Resolve-Path 'build\windows\arm64\runner\Release').Path
+          $out = Join-Path $env:GITHUB_WORKSPACE 'dist'
+          & $env:ISCC `
+            "/DAppVersion=${{ steps.version.outputs.version }}" `
+            "/DSourceDir=$source" `
+            "/DOutputDir=$out" `
+            "/DOutputBaseFilename=${{ steps.version.outputs.name }}" `
+            windows\packaging\exe\proxypin_arm64.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
+          Get-ChildItem $out
+
+      - name: Upload workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.version.outputs.name }}
+          path: dist/${{ steps.version.outputs.name }}.exe
+          if-no-files-found: error
+
+      - name: Upload release asset
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload '${{ github.event.release.tag_name }}' `
+            "dist/${{ steps.version.outputs.name }}.exe" `
+            --repo '${{ github.repository }}' --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Uploading the release asset failed' }
