@@ -1,8 +1,4 @@
-// ignore: unused_import
-import 'package:intl/intl.dart' as intl;
 import 'app_localizations.dart';
-
-// ignore_for_file: type=lint
 
 /// The translations for Chinese (`zh`).
 class AppLocalizationsZh extends AppLocalizations {
@@ -705,6 +701,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get clientCertificate => '客户端证书 (mTLS)';
 
   @override
+  String get legacyCaChainAuto => '自动（按客户端匹配）';
+
+  @override
+  String get legacyCaChainAutoShort => '自动';
+
+  @override
+  String get legacyCaChainOff => '关闭';
+
+  @override
+  String get legacyCaChainTitle => '签名链';
+
+  @override
   String get importClientCert => '导入客户端证书 (.p12)';
 
   @override
@@ -735,8 +743,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get androidRoot => '系统证书 (ROOT设备)';
 
   @override
-  String get androidRootMagisk =>
-      'Magisk模块: \n安卓ROOT设备可以使用Magisk ProxyPinCA系统证书模块, 安装完重启手机后 在系统证书查看是否有ProxyPinCA证书，如果有说明证书安装成功。';
+  String get androidRootMagisk => 'Magisk模块: \n安卓ROOT设备可以使用Magisk ProxyPinCA系统证书模块, 安装完重启手机后 在系统证书查看是否有ProxyPinCA证书，如果有说明证书安装成功。';
 
   @override
   String androidRootRename(Object name) {
@@ -897,6 +904,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get clearConfirmSubtitle => '开启后，点击清理抓包记录会先弹出确认框';
+
+  @override
+  String get rememberSearch => '记住上次搜索';
+
+  @override
+  String get rememberSearchSubtitle => '启动时自动恢复并应用上次搜索条件';
 
   @override
   String get unlimited => '无限制';
@@ -1161,14 +1174,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sponsorAfdian => '爱发电赞助';
 
   @override
+  String get meshPinSubtitle => '跨设备组网与远程桌面，连接你的私有网络';
+
+  @override
   String get privacy => '隐私';
 
   @override
   String get privacyPolicy => '隐私协议';
 
   @override
-  String get privacyContent =>
-      '本项目为开源抓包工具，所有功能均在本地设备上运行；无任何后端服务器，不会收集、存储或上传任何用户信息。抓取的网络数据仅在本地处理，除非您主动使用远程转发功能。所需权限（如网络、存储、相机用于扫码）仅用于实现相应功能。您可在公开的源代码中审计其行为。';
+  String get privacyContent => '本项目为开源抓包工具，所有功能均在本地设备上运行；无任何后端服务器，不会收集、存储或上传任何用户信息。抓取的网络数据仅在本地处理，除非您主动使用远程转发功能。所需权限（如网络、存储、相机用于扫码）仅用于实现相应功能。您可在公开的源代码中审计其行为。';
 
   @override
   String get requestCrypto => '请求解密';
@@ -1290,8 +1305,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpAboutTitle => '关于 MCP 集成';
 
   @override
-  String get mcpAboutText =>
-      'MCP (Model Context Protocol) 允许像 Claude 这样的 AI 助手与 ProxyPin 交互。AI 可以读取捕获的 HTTP 流量、创建调试规则（Map Local、Map Remote、断点），并帮助分析网络问题。';
+  String get mcpAboutText => 'MCP (Model Context Protocol) 允许像 Claude 这样的 AI 助手与 ProxyPin 交互。AI 可以读取捕获的 HTTP 流量、创建调试规则（Map Local、Map Remote、断点），并帮助分析网络问题。';
 
   @override
   String get mcpLearnMore => '了解有关 MCP 的更多信息';
@@ -1327,15 +1341,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpOtherClients => '其他 AI 客户端';
 
   @override
-  String get mcpOtherClientsHint =>
-      '适用于 Cursor、Cline、Gemini CLI、Cherry Studio、VS Code Copilot 等支持 Streamable HTTP 的 MCP 客户端：将服务地址和 Bearer 令牌（或整段 JSON）填入客户端的 MCP 设置即可。';
+  String get mcpOtherClientsHint => '适用于 Cursor、Cline、Gemini CLI、Cherry Studio、VS Code Copilot 等支持 Streamable HTTP 的 MCP 客户端：将服务地址和 Bearer 令牌（或整段 JSON）填入客户端的 MCP 设置即可。';
 
   @override
   String get mcpOneClick => '电脑端一键配置';
 
   @override
-  String get mcpOneClickHint =>
-      '复制对应命令到电脑上执行：macOS/Linux 用终端，Windows 用 PowerShell。脚本会自动探测已安装的 AI 客户端（Claude Code、Codex、Cursor、Gemini CLI）并通过 Wi-Fi 完成配置。';
+  String get mcpOneClickHint => '复制对应命令到电脑上执行：macOS/Linux 用终端，Windows 用 PowerShell。脚本会自动探测已安装的 AI 客户端（Claude Code、Codex、Cursor、Gemini CLI）并通过 Wi-Fi 完成配置。';
 
   @override
   String get mcpRegenerateToken => '重置令牌';
@@ -1481,11 +1493,23 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get filtered => '过滤';
+
+  @override
+  String get timeFormat => '时间格式';
+
+  @override
+  String get timeFormatSubtitle => '请求列表时间显示格式 (12小时 / 24小时)';
+
+  @override
+  String get timeFormat24 => '24小时';
+
+  @override
+  String get timeFormat12 => '12小时';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
 class AppLocalizationsZhHant extends AppLocalizationsZh {
-  AppLocalizationsZhHant() : super('zh_Hant');
+  AppLocalizationsZhHant(): super('zh_Hant');
 
   @override
   String get breakpoint => '斷點';
@@ -2172,6 +2196,18 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get importCaP12 => '匯入根憑證 (.p12)';
 
   @override
+  String get legacyCaChainAuto => '自動（按用戶端匹配）';
+
+  @override
+  String get legacyCaChainAutoShort => '自動';
+
+  @override
+  String get legacyCaChainOff => '關閉';
+
+  @override
+  String get legacyCaChainTitle => '簽章鏈';
+
+  @override
   String get trustCa => '信任憑證';
 
   @override
@@ -2354,6 +2390,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get clearConfirmSubtitle => '開啟後，點擊清理抓包記錄會先彈出確認框';
+
+  @override
+  String get rememberSearch => '記住上次搜尋';
+
+  @override
+  String get rememberSearchSubtitle => '啟動時自動恢復並套用上次搜尋條件';
 
   @override
   String get unlimited => '無限制';
@@ -2571,6 +2613,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get sponsorAfdian => '愛發電贊助';
 
   @override
+  String get meshPinSubtitle => '跨裝置組網與遠端桌面，連接你的私有網路';
+
+  @override
   String get privacyPolicy => '隱私協議';
 
   @override
@@ -2772,4 +2817,16 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get filtered => '過濾';
+
+  @override
+  String get timeFormat => '時間格式';
+
+  @override
+  String get timeFormatSubtitle => '請求列表時間顯示格式 (12小時 / 24小時)';
+
+  @override
+  String get timeFormat24 => '24小時';
+
+  @override
+  String get timeFormat12 => '12小時';
 }

@@ -90,6 +90,26 @@ class HttpBodyState extends State<HttpBodyWidget> {
   AppLocalizations get localizations => AppLocalizations.of(context)!;
   bool showDecoded = false;
   CryptoDecodedResult? decoded;
+  (List<int>?, String?)? _imageInput;
+  Future<List<int>?>? _imageBytes;
+
+  Future<List<int>?> _decodeImage(HttpMessage message) {
+    final input = (message.body, message.headers.contentEncoding);
+    if (input != _imageInput) {
+      _imageInput = input;
+      _imageBytes = _loadImage(message);
+    }
+    return _imageBytes!;
+  }
+
+  Future<List<int>?> _loadImage(HttpMessage message) async {
+    try {
+      return await message.decodeBodyBytes();
+    } catch (error, stackTrace) {
+      logger.d('Unable to decode captured image', error: error, stackTrace: stackTrace);
+      return null;
+    }
+  }
 
   //当前请求是否命中已启用的重写规则
   final RxBool rewriteEnabled = false.obs;
@@ -115,6 +135,10 @@ class HttpBodyState extends State<HttpBodyWidget> {
       _loadDecoded();
       _loadRewriteEnabled();
     }
+    if (widget.httpMessage?.contentType != ContentType.image) {
+      _imageInput = null;
+      _imageBytes = null;
+    }
   }
 
   ///计算当前请求是否命中已启用的重写规则
@@ -132,7 +156,7 @@ class HttpBodyState extends State<HttpBodyWidget> {
 
     var requestRewrites = await RequestRewriteManager.instance;
     rewriteEnabled.value =
-        requestRewrites.getRewriteRule(request.domainPath, types) != null;
+        requestRewrites.getRewriteRule(request.domainPath, types, method: request.method) != null;
   }
 
   /// 按键事件
@@ -177,7 +201,8 @@ class HttpBodyState extends State<HttpBodyWidget> {
       return const SizedBox();
     }
 
-    var tabs = Tabs.of(widget.httpMessage?.contentType, isJsonText());
+    final contentType = widget.httpMessage?.contentType;
+    var tabs = Tabs.of(contentType, contentType != ContentType.image && isJsonText());
 
     if (tabIndex > 0 && tabIndex >= tabs.list.length)
       tabIndex = tabs.list.length - 1;
@@ -524,15 +549,20 @@ class HttpBodyState extends State<HttpBodyWidget> {
             size: 15, color: Theme.of(context).colorScheme.onSurfaceVariant),
         tooltip: localizations.saveImage,
         onPressed: () async {
-          var body = bodyKey.currentState?.message?.body;
-          if (body == null) {
+          final message = widget.httpMessage;
+          if (message == null) return;
+          final source = (message.body, message.headers.contentEncoding);
+          final body = await _decodeImage(message);
+          if (!mounted ||
+              !identical(widget.httpMessage, message) ||
+              source != (message.body, message.headers.contentEncoding) ||
+              body == null ||
+              body.isEmpty) {
             return;
           }
-          var bytes = Uint8List.fromList(body);
-          var extension = _imageExtension(
-              bytes, bodyKey.currentState?.message?.headers.contentType);
-          var fileName =
-              "image_${DateTime.now().millisecondsSinceEpoch}.$extension";
+          var bytes = body is Uint8List ? body : Uint8List.fromList(body);
+          var extension = _imageExtension(bytes, message.headers.contentType);
+          var fileName = "image_${DateTime.now().millisecondsSinceEpoch}.$extension";
           if (Platform.isIOS) {
             String? path = await ImagePickers.saveByteDataImageToGallery(bytes);
             if (path != null && mounted) {
@@ -860,9 +890,28 @@ class _BodyState extends State<_Body> {
     }
 
     if (type == ViewType.image) {
-      return Center(
-          child: Image.memory(Uint8List.fromList(message.body ?? []),
-              fit: BoxFit.scaleDown));
+      Widget image(List<int>? bytes) {
+        const unavailable = Center(child: Icon(Icons.broken_image_outlined, size: 24));
+        if (bytes == null || bytes.isEmpty) return unavailable;
+        return Center(
+          child: Image.memory(
+            bytes is Uint8List ? bytes : Uint8List.fromList(bytes),
+            fit: BoxFit.scaleDown,
+            errorBuilder: (context, error, stackTrace) => unavailable,
+          ),
+        );
+      }
+
+      final encoding = message.headers.contentEncoding;
+      if (encoding == null || encoding.isEmpty || encoding == 'identity') return image(message.body);
+      final decoded = parent!._decodeImage(message);
+      return FutureBuilder(
+        key: ObjectKey(decoded),
+        future: decoded,
+        builder: (context, snapshot) => snapshot.connectionState == ConnectionState.done
+            ? image(snapshot.data)
+            : const Center(child: CircularProgressIndicator()),
+      );
     }
     if (type == ViewType.video) {
       return const Center(child: Text("video not support preview"));

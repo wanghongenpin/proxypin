@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.IpPrefix
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -29,13 +30,25 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 
+private data class VpnConfig(
+    val proxyHost: String,
+    val proxyPort: Int,
+    val allowPackages: ArrayList<String>?,
+    val disallowPackages: ArrayList<String>?,
+    val setSystemProxy: Boolean,
+    val proxyPassDomains: ArrayList<String>?,
+)
+
 /**
  * VPN服务
  * @author wanghongen
  */
 class ProxyVpnService : VpnService(), ProtectSocket {
+    private val lifecycleLock = Any()
     private var vpnInterface: ParcelFileDescriptor? = null
     private var vpnThread: ProxyVpnThread? = null
+    private var vpnConfig: VpnConfig? = null
+    private var currentVirtualHost: Long? = null
 
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -52,8 +65,7 @@ class ProxyVpnService : VpnService(), ProtectSocket {
 
     companion object {
         const val MAX_PACKET_LEN = 1500
-
-        const val VIRTUAL_HOST = "10.0.0.2"
+        private const val TUNNEL_STOP_TIMEOUT_MILLIS = 2_000L
 
         const val PROXY_HOST_KEY = "ProxyHost"
         const val PROXY_PORT_KEY = "ProxyPort"
@@ -73,6 +85,7 @@ class ProxyVpnService : VpnService(), ProtectSocket {
         private const val NOTIFICATION_ID = 9527
         const val VPN_NOTIFICATION_CHANNEL_ID = "vpn-notifications"
 
+        @Volatile
         var isRunning = false
 
         var host: String? = null
@@ -173,12 +186,18 @@ class ProxyVpnService : VpnService(), ProtectSocket {
     }
 
     private fun disconnect() {
-        unregisterNetworkCallback()
-        vpnThread?.run { stopThread() }
-        vpnInterface?.close()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        vpnInterface = null
+        synchronized(lifecycleLock) {
+            disconnectLocked()
+        }
+    }
+
+    private fun disconnectLocked() {
+        // 先更新状态，等待生命周期锁的迟到回调随后会直接返回。
         isRunning = false
+        unregisterNetworkCallback()
+        stopTunnelLocked()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        vpnConfig = null
     }
 
     private fun connect(
@@ -189,44 +208,136 @@ class ProxyVpnService : VpnService(), ProtectSocket {
         setSystemProxy: Boolean = true,
         proxyPassDomains: ArrayList<String>? = null
     ) {
-        localProxy = isLocalProxyHost(proxyHost)
-        Log.i(
-            "ProxyVpnService",
-            "startVpn $proxyHost:$proxyPort systemProxy: $setSystemProxy localProxy: $localProxy allowPackages: $allowPackages proxyPassDomains: $proxyPassDomains"
-        )
+        synchronized(lifecycleLock) {
+            if (isRunning) {
+                Log.i("ProxyVpnService", "VPN is already running, ignore duplicate start")
+                return@synchronized
+            }
+            if (vpnThread != null && !stopTunnelLocked()) {
+                // 上次停止超时后保留旧 worker 引用；确认退出前不得启动下一代。
+                Log.e("ProxyVpnService", "Previous VPN workers are still stopping")
+                showVpnAlert()
+                return@synchronized
+            }
 
-        host = proxyHost
-        port = proxyPort
-        allowApps = allowPackages
-        disallowApps = disallowPackages
-        ProxyVpnService.proxyPassDomains = proxyPassDomains
-        vpnInterface = createVpnInterface(
-            proxyHost,
-            proxyPort,
-            allowPackages,
-            disallowPackages,
-            setSystemProxy,
-            proxyPassDomains
-        )
-        if (vpnInterface == null) {
-            val alertDialog = Intent(applicationContext, VpnAlertDialog::class.java)
-                .setAction("com.network.proxy.ProxyVpnService")
-            alertDialog.flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            startActivity(alertDialog)
-            return
+            localProxy = isLocalProxyHost(proxyHost)
+            Log.i(
+                "ProxyVpnService",
+                "startVpn $proxyHost:$proxyPort systemProxy: $setSystemProxy localProxy: $localProxy allowPackages: $allowPackages proxyPassDomains: $proxyPassDomains"
+            )
+
+            host = proxyHost
+            port = proxyPort
+            allowApps = allowPackages
+            disallowApps = disallowPackages
+            ProxyVpnService.proxyPassDomains = proxyPassDomains
+            val config = VpnConfig(
+                proxyHost,
+                proxyPort,
+                allowPackages,
+                disallowPackages,
+                setSystemProxy,
+                proxyPassDomains
+            )
+            vpnConfig = config
+
+            connectivityManager =
+                getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val snapshot = collectPhysicalIpv4Snapshot(proxyHost)
+            val virtualHost = snapshot?.let { TunAddressSelector.select(it) }
+            if (virtualHost == null) {
+                Log.e("ProxyVpnService", "Unable to select a conflict-free TUN address")
+                vpnConfig = null
+                showVpnAlert()
+                return@synchronized
+            }
+
+            ProtectSocketHolder.setProtectSocket(this)
+            showServiceNotification()
+            if (!startTunnelLocked(config, virtualHost)) {
+                disconnectLocked()
+                showVpnAlert()
+                return@synchronized
+            }
+            registerNetworkCallback()
+        }
+    }
+
+    private fun startTunnelLocked(
+        config: VpnConfig,
+        virtualHost: Long,
+        network: Network? = null
+    ): Boolean {
+        var newInterface: ParcelFileDescriptor? = null
+        var newThread: ProxyVpnThread? = null
+        try {
+            val createdInterface = createVpnInterface(config, virtualHost) ?: return false
+            newInterface = createdInterface
+            newThread = ProxyVpnThread(
+                createdInterface,
+                config.proxyHost,
+                config.proxyPort,
+                config.proxyPassDomains
+            )
+            vpnInterface = createdInterface
+            vpnThread = newThread
+            currentVirtualHost = virtualHost
+
+            if (network != null) {
+                updateUnderlyingNetwork(network)
+                updateLocalProxyAddress(network)
+            }
+            newThread.start()
+            isRunning = true
+            Log.i(
+                "ProxyVpnService",
+                "TUN established at ${TunAddressSelector.formatIpv4(virtualHost)}/32"
+            )
+            return true
+        } catch (e: Exception) {
+            Log.e("ProxyVpnService", "Failed to start VPN thread", e)
+            newThread?.stopThread()
+            try {
+                newInterface?.close()
+            } catch (closeError: Exception) {
+                Log.w("ProxyVpnService", "Failed to close new VPN interface", closeError)
+            }
+            if (vpnInterface === newInterface) vpnInterface = null
+            if (vpnThread === newThread) vpnThread = null
+            currentVirtualHost = null
+            isRunning = false
+            return false
+        }
+    }
+
+    private fun stopTunnelLocked(): Boolean {
+        val oldThread = vpnThread
+        val oldInterface = vpnInterface
+        vpnInterface = null
+        currentVirtualHost = null
+
+        oldThread?.stopThread()
+        try {
+            oldInterface?.close()
+        } catch (e: Exception) {
+            Log.w("ProxyVpnService", "Failed to close VPN interface", e)
         }
 
-        ProtectSocketHolder.setProtectSocket(this)
-        showServiceNotification()
-        vpnThread = ProxyVpnThread(
-            vpnInterface!!,
-            proxyHost,
-            proxyPort,
-            proxyPassDomains
-        )
-        vpnThread!!.start()
-        registerNetworkCallback()
-        isRunning = true
+        val stopped = oldThread?.awaitTermination(TUNNEL_STOP_TIMEOUT_MILLIS) ?: true
+        if (stopped) {
+            vpnThread = null
+        } else {
+            // 保留引用供 disconnect/下次 connect 重试，禁止新旧 worker 重叠。
+            Log.w("ProxyVpnService", "Old VPN workers did not stop in time")
+        }
+        return stopped
+    }
+
+    private fun showVpnAlert() {
+        val alertDialog = Intent(applicationContext, VpnAlertDialog::class.java)
+            .setAction("com.network.proxy.ProxyVpnService")
+        alertDialog.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        startActivity(alertDialog)
     }
 
     /**
@@ -240,11 +351,17 @@ class ProxyVpnService : VpnService(), ProtectSocket {
      */
     private fun registerNetworkCallback() {
         if (networkCallback != null) return // 幂等：避免重复注册导致回调泄漏
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        val cm = connectivityManager
+            ?: getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return
         connectivityManager = cm
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                onDefaultNetworkChanged(network)
+                onNetworkStateChanged(this, network, propertiesOnly = false)
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                onNetworkStateChanged(this, network, propertiesOnly = true)
             }
             // 不覆写 onLost：清空 activeNetwork 会在 break-before-make（先 onLost 再 onAvailable）
             // 的回调顺序下把 previous 置 null，导致该次切网被误判为首次注册而跳过重置。
@@ -265,10 +382,77 @@ class ProxyVpnService : VpnService(), ProtectSocket {
         }
     }
 
-    private fun onDefaultNetworkChanged(network: Network) {
-        val previous = activeNetwork
-        activeNetwork = network
+    private fun onNetworkStateChanged(
+        callback: ConnectivityManager.NetworkCallback,
+        network: Network,
+        propertiesOnly: Boolean
+    ) {
+        synchronized(lifecycleLock) {
+            // 注销后迟到的旧回调不能作用于快速重启后的新会话。
+            if (callback !== networkCallback || !isRunning || vpnThread == null) return@synchronized
 
+            val previous = activeNetwork
+            // 同一默认网络的地址/DNS/网关变化也要重查；旧网络的迟到属性事件则忽略。
+            if (propertiesOnly && previous != network) return@synchronized
+            activeNetwork = network
+            updateUnderlyingNetwork(network)
+
+            val networkChanged = previous != null && previous != network
+            val currentAddress = currentVirtualHost
+            val config = vpnConfig ?: return@synchronized
+            val snapshot = collectPhysicalIpv4Snapshot(config.proxyHost)
+            val selectedAddress = snapshot?.let { TunAddressSelector.select(it, currentAddress) }
+            when {
+                snapshot == null -> {
+                    Log.w("ProxyVpnService", "Unable to refresh physical networks, keep current TUN")
+                }
+
+                selectedAddress == null -> {
+                    Log.e("ProxyVpnService", "No conflict-free TUN address after network change, disconnect")
+                    disconnectLocked()
+                    return@synchronized
+                }
+
+                selectedAddress != currentAddress -> {
+                    replaceTunnelLocked(network, selectedAddress)
+                    return@synchronized
+                }
+            }
+
+            if (networkChanged) {
+                Log.i("ProxyVpnService", "default network changed, reset connections (issue #864)")
+                updateLocalProxyAddress(network)
+                // 关闭旧连接，使其在新网络/新转发地址上重建。
+                ConnectionManager.instance.closeAll()
+            } else if (propertiesOnly && updateLocalProxyAddress(network)) {
+                ConnectionManager.instance.closeAll()
+            }
+        }
+    }
+
+    private fun replaceTunnelLocked(network: Network, virtualHost: Long): Boolean {
+        val config = vpnConfig ?: return false
+        val previousAddress = currentVirtualHost?.let(TunAddressSelector::formatIpv4)
+        Log.i(
+            "ProxyVpnService",
+            "Replacing conflicting TUN $previousAddress with ${TunAddressSelector.formatIpv4(virtualHost)}"
+        )
+
+        if (!stopTunnelLocked()) {
+            // 旧 worker 仍在运行时不允许启动新 worker 操作共享 ConnectionManager。
+            disconnectLocked()
+            return false
+        }
+        ConnectionManager.instance.closeAll()
+        if (!startTunnelLocked(config, virtualHost, network)) {
+            Log.e("ProxyVpnService", "Failed to replace VPN tunnel")
+            disconnectLocked()
+            return false
+        }
+        return true
+    }
+
+    private fun updateUnderlyingNetwork(network: Network) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
             try {
                 setUnderlyingNetworks(arrayOf(network))
@@ -276,31 +460,82 @@ class ProxyVpnService : VpnService(), ProtectSocket {
                 Log.w("ProxyVpnService", "setUnderlyingNetworks failed", e)
             }
         }
-
-        // 首次注册回调 previous 为 null；同一网络重复回调也跳过。仅真正切换网络时重置连接。
-        if (previous == null || previous == network) return
-
-        Log.i("ProxyVpnService", "default network changed, reset connections (issue #864)")
-
-        // 本机代理：转发地址绑定的是旧网络的本地 IP，切网后失效，需刷新为新网络的本地 IP。
-        // 远程代理：地址在其它设备，不随本机网络变化，跳过。
-        if (localProxy) {
-            val newIp = getNetworkIpv4(network)
-            if (newIp != null) {
-                ConnectionManager.instance.proxyAddress = InetSocketAddress(newIp, port)
-                Log.i("ProxyVpnService", "proxyAddress updated to $newIp:$port")
-            } else {
-                Log.w("ProxyVpnService", "no IPv4 on new network, keep old proxyAddress")
-            }
-        }
-
-        // 关闭旧连接，使其在新网络/新转发地址上重建。
-        ConnectionManager.instance.closeAll()
     }
 
-    /**
-     * 获取指定网络的本机 IPv4 地址（排除回环/通配地址）。
-     */
+    /** 返回本机代理地址是否实际更新；远程代理地址不随网络变化。 */
+    private fun updateLocalProxyAddress(network: Network): Boolean {
+        if (!localProxy) return false
+        val newIp = getNetworkIpv4(network)
+        if (newIp == null) {
+            Log.w("ProxyVpnService", "no IPv4 on new network, keep old proxyAddress")
+            return false
+        }
+
+        val newAddress = InetSocketAddress(newIp, vpnConfig?.proxyPort ?: port)
+        if (ConnectionManager.instance.proxyAddress == newAddress) return false
+        ConnectionManager.instance.proxyAddress = newAddress
+        Log.i("ProxyVpnService", "proxyAddress updated to $newIp:${newAddress.port}")
+        return true
+    }
+
+    /** 采集所有非 VPN 网络和上游代理地址，避免 local route 把真实目标识别为本机。 */
+    private fun collectPhysicalIpv4Snapshot(proxyHost: String): PhysicalIpv4Snapshot? {
+        val cm = connectivityManager ?: return null
+        val linkPrefixes = mutableSetOf<Ipv4Prefix>()
+        val routes = mutableSetOf<Ipv4Prefix>()
+        val exactAddresses = mutableSetOf<Long>()
+
+        try {
+            for (address in InetAddress.getAllByName(proxyHost)) {
+                if (address is Inet4Address) exactAddresses.add(ipv4Value(address))
+            }
+        } catch (e: Exception) {
+            Log.w("ProxyVpnService", "Failed to resolve upstream proxy $proxyHost", e)
+            return null
+        }
+
+        return try {
+            for (network in cm.allNetworks) {
+                val capabilities = cm.getNetworkCapabilities(network)
+                if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) continue
+                val linkProperties = cm.getLinkProperties(network) ?: continue
+
+                for (linkAddress in linkProperties.linkAddresses) {
+                    val address = linkAddress.address as? Inet4Address ?: continue
+                    if (address.isAnyLocalAddress || address.isLoopbackAddress) continue
+                    val value = ipv4Value(address)
+                    exactAddresses.add(value)
+                    Ipv4Prefix.create(value, linkAddress.prefixLength)?.let(linkPrefixes::add)
+                }
+                for (address in linkProperties.dnsServers) {
+                    if (address is Inet4Address) exactAddresses.add(ipv4Value(address))
+                }
+                for (route in linkProperties.routes) {
+                    val gateway = route.gateway
+                    if (gateway is Inet4Address) exactAddresses.add(ipv4Value(gateway))
+
+                    val destination = route.destination
+                    val address = destination.address as? Inet4Address ?: continue
+                    // 默认路由覆盖所有地址，不能作为前缀冲突；其网关已在上面的精确集合中。
+                    if (destination.prefixLength == 0) continue
+                    Ipv4Prefix.create(ipv4Value(address), destination.prefixLength)?.let(routes::add)
+                }
+            }
+            PhysicalIpv4Snapshot(linkPrefixes, routes, exactAddresses)
+        } catch (e: Exception) {
+            Log.w("ProxyVpnService", "Failed to collect physical IPv4 networks", e)
+            null
+        }
+    }
+
+    private fun ipv4Value(address: Inet4Address): Long {
+        return address.address.fold(0L) { value, byte ->
+            (value shl 8) or (byte.toLong() and 0xff)
+        }
+    }
+
+
+    /** 获取指定网络的本机 IPv4 地址（排除回环/通配地址）。 */
     private fun getNetworkIpv4(network: Network): String? {
         return try {
             val lp = connectivityManager?.getLinkProperties(network) ?: return null
@@ -372,28 +607,20 @@ class ProxyVpnService : VpnService(), ProtectSocket {
     }
 
 
-    private fun createVpnInterface(
-        proxyHost: String,
-        proxyPort: Int,
-        allowPackages: List<String>?,
-        disallowApps: ArrayList<String>?,
-        setSystemProxy: Boolean = true,
-        proxyPassDomains: ArrayList<String>? = null
-    ):
-            ParcelFileDescriptor? {
+    private fun createVpnInterface(config: VpnConfig, virtualHost: Long): ParcelFileDescriptor? {
         val build = Builder()
             .setMtu(MAX_PACKET_LEN)
-            .addAddress(VIRTUAL_HOST, 32)
+            .addAddress(TunAddressSelector.formatIpv4(virtualHost), 32)
             .addRoute("0.0.0.0", 0)
             .setSession(baseContext.applicationInfo.name)
             .setBlocking(true)
 
         // 处理 proxyPassDomains 中的 CIDR 格式，添加到 excludeRoute
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && proxyPassDomains != null) {
-            applyExcludeRoutes(build, proxyPassDomains)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && config.proxyPassDomains != null) {
+            applyExcludeRoutes(build, config.proxyPassDomains)
         }
 
-        val packages = allowPackages?.filter { it != baseContext.packageName }
+        val packages = config.allowPackages?.filter { it != baseContext.packageName }
         if (packages?.isNotEmpty() == true) {
             packages.forEach {
                 build.addAllowedApplication(it)
@@ -402,7 +629,7 @@ class ProxyVpnService : VpnService(), ProtectSocket {
             build.addDisallowedApplication(baseContext.packageName)
         }
 
-        disallowApps?.forEach {
+        config.disallowPackages?.forEach {
             if (packages?.contains(it) == true) return@forEach
             build.addDisallowedApplication(it)
         }
@@ -421,9 +648,9 @@ class ProxyVpnService : VpnService(), ProtectSocket {
                 setMetered(false)
             }
 
-            if (setSystemProxy && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                Log.d("ProxyVpnService", "set system proxy $proxyHost:$proxyPort")
-                val buildProxy = ProxyInfo.buildDirectProxy(proxyHost, proxyPort)
+            if (config.setSystemProxy && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                Log.d("ProxyVpnService", "set system proxy ${config.proxyHost}:${config.proxyPort}")
+                val buildProxy = ProxyInfo.buildDirectProxy(config.proxyHost, config.proxyPort)
                 setHttpProxy(buildProxy)
             }
         }.establish()

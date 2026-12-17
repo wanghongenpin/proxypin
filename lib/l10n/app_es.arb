@@ -277,5 +277,9 @@
   "statusPaused": "En pausa",
   "pause": "Pausar",
   "resume": "Reanudar",
-  "overview": "Vista general"
+  "overview": "Vista general",
+  "timeFormat": "Formato de hora",
+  "timeFormatSubtitle": "Mostrar hora de las solicitudes (12h / 24h)",
+  "timeFormat24": "24h",
+  "timeFormat12": "12h"
 }

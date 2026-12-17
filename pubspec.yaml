@@ -2,7 +2,7 @@ name: proxypin
 description: ProxyPin
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
-version: 1.4.1+42
+version: 1.4.2+44
 
 environment:
   sdk: '>=3.0.2 <4.0.0'
@@ -18,6 +18,9 @@ dependencies:
   pointycastle: ^4.0.0
   logger: ^2.5.0
   date_format: ^2.0.9
+  # 0.6 起底层换成 nativeapi 进程级单例，GetCurrent() 用全局 mainWindow 选窗口，
+  # 与 desktop_multi_window 的多 engine 隐藏子窗口（hiddenAtLaunch）冲突——子窗口的 show/resize
+  # 会错配到主窗口导致新窗口打不开。0.4.x/0.5.x 每个 engine 经 registrar.view.window 各自绑定窗口才正常。
   window_manager: ^0.4.3
   screen_retriever: ^0.2.2
   desktop_multi_window: ^0.3.0

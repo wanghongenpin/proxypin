@@ -15,7 +15,9 @@
  */
 
 import 'package:flutter/material.dart';
+import 'package:proxypin/ui/component/meshpin_promotion.dart';
 import 'package:proxypin/ui/configuration.dart';
+import 'package:proxypin/utils/flutter_compat.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 
@@ -121,6 +123,13 @@ class _AboutState extends State<About> {
                   subtitle: Text(localizations.sponsorSupport, style: const TextStyle(fontSize: 12)),
                   trailing: const Icon(Icons.favorite, color: Colors.redAccent, size: 22),
                   onTap: () => _showSponsorDialog(localizations, sponsorUrl),
+                ),
+                Divider(height: 0, thickness: 0.4, color: Theme.of(context).dividerColor.withValues(alpha: 0.22)),
+                ListTile(
+                  title: const Text('MeshPin'),
+                  subtitle: Text(localizations.meshPinSubtitle, style: const TextStyle(fontSize: 12)),
+                  trailing: const Icon(Icons.open_in_new, size: 22),
+                  onTap: () => openMeshPinDownload(),
                 ),
               ]))
         ]));

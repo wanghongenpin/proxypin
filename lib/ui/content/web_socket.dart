@@ -17,6 +17,13 @@ import '../component/json/json_text.dart';
 import '../component/json/json_viewer.dart';
 import '../component/json/theme.dart';
 
+/// WS 帧导出文件名：binary(protobuf) 用 .bin，其余用 .txt；带方向(C/S)与时间戳避免同名覆盖。
+String webSocketExportFileName(WebSocketFrame frame) {
+  final ext = frame.isBinary ? 'bin' : 'txt';
+  final direction = frame.isFromClient ? 'C' : 'S';
+  return 'websocket_${direction}_${frame.time.millisecondsSinceEpoch}.$ext';
+}
+
 ///以聊天对话框样式展示websocket消息
 class Websocket extends StatelessWidget {
   final ValueWrap<HttpRequest> request;
@@ -92,8 +99,9 @@ class Websocket extends StatelessWidget {
                                           customItem: ContextMenuButtonItem(
                                             label: localizations.download,
                                             onPressed: () async {
-                                              String? path = (await FilePicker.platform.saveFile(
-                                                  fileName: "websocket.txt", bytes: message.payloadData));
+                                              String? path = await FilePicker.platform.saveFile(
+                                                  fileName: webSocketExportFileName(message),
+                                                  bytes: message.payloadData);
                                               if (path != null && context.mounted) {
                                                 CustomToast.success(localizations.saveSuccess).show(context);
                                               }

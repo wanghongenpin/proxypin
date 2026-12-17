@@ -191,6 +191,24 @@ class FluentApp extends StatelessWidget {
       themeData = themeData.useSystemChineseFont();
     }
 
+    if (useAmoled) {
+      themeData = themeData.copyWith(
+        canvasColor: Colors.black,
+        cardColor: Colors.black,
+        appBarTheme: themeData.appBarTheme.copyWith(backgroundColor: Colors.black, surfaceTintColor: Colors.black),
+        cardTheme: themeData.cardTheme.copyWith(color: Colors.black, surfaceTintColor: Colors.black),
+        bottomAppBarTheme: themeData.bottomAppBarTheme.copyWith(color: Colors.black, surfaceTintColor: Colors.black),
+        bottomSheetTheme:
+            themeData.bottomSheetTheme.copyWith(backgroundColor: Colors.black, surfaceTintColor: Colors.black),
+        drawerTheme: themeData.drawerTheme.copyWith(backgroundColor: Colors.black, surfaceTintColor: Colors.black),
+        popupMenuTheme: themeData.popupMenuTheme.copyWith(color: Colors.black, surfaceTintColor: Colors.black),
+        navigationBarTheme:
+            themeData.navigationBarTheme.copyWith(backgroundColor: Colors.black, surfaceTintColor: Colors.black),
+        navigationRailTheme: themeData.navigationRailTheme.copyWith(backgroundColor: Colors.black),
+      );
+    }
+
+
     return themeData.copyWith(
         dialogTheme: themeData.dialogTheme.copyWith(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),

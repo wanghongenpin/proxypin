@@ -1,8 +1,4 @@
-// ignore: unused_import
-import 'package:intl/intl.dart' as intl;
 import 'app_localizations.dart';
-
-// ignore_for_file: type=lint
 
 /// The translations for Portuguese (`pt`).
 class AppLocalizationsPt extends AppLocalizations {
@@ -153,8 +149,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get minimizeToTraySubtitle => 'Closing the window will keep ProxyPin running and hide it to the system tray.';
 
   @override
-  String get trayClosePromptContent =>
-      'Closing the window will keep ProxyPin running in the system tray. Do you want to minimize it now?';
+  String get trayClosePromptContent => 'Closing the window will keep ProxyPin running in the system tray. Do you want to minimize it now?';
 
   @override
   String get trayCloseExitAnyway => 'Exit anyway';
@@ -456,8 +451,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get appWhitelist => 'App Whitelist';
 
   @override
-  String get appWhitelistDescribe =>
-      'Only proxy Apps on the whitelist. If the whitelist is enabled, the blacklist will be invalid';
+  String get appWhitelistDescribe => 'Only proxy Apps on the whitelist. If the whitelist is enabled, the blacklist will be invalid';
 
   @override
   String get appBlacklist => 'App Blacklist';
@@ -683,22 +677,19 @@ class AppLocalizationsPt extends AppLocalizations {
   String get downloadRootCa => 'Download Certificate';
 
   @override
-  String get downloadRootCaNote =>
-      'Note: If you set the default browser to other than Safari, click this line to copy and paste the link to Safari browser';
+  String get downloadRootCaNote => 'Note: If you set the default browser to other than Safari, click this line to copy and paste the link to Safari browser';
 
   @override
   String get generateCA => 'Generate new root certificate';
 
   @override
-  String get generateCADescribe =>
-      'Are you sure you want to generate a new root certificate? If confirmed,\nYou need to reinstall and trust the new certificate';
+  String get generateCADescribe => 'Are you sure you want to generate a new root certificate? If confirmed,\nYou need to reinstall and trust the new certificate';
 
   @override
   String get resetDefaultCA => 'Reset Default Root Certificate';
 
   @override
-  String get resetDefaultCADescribe =>
-      'Are you sure you want to reset to the default root certificate?\nProxyPin default root certificate is the same for all users.';
+  String get resetDefaultCADescribe => 'Are you sure you want to reset to the default root certificate?\nProxyPin default root certificate is the same for all users.';
 
   @override
   String get exportCaP12 => 'Export Root Certificate(.p12)';
@@ -708,6 +699,18 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get clientCertificate => 'Client Certificate (mTLS)';
+
+  @override
+  String get legacyCaChainAuto => 'Auto (client matching)';
+
+  @override
+  String get legacyCaChainAutoShort => 'Auto';
+
+  @override
+  String get legacyCaChainOff => 'Off';
+
+  @override
+  String get legacyCaChainTitle => 'Signing chain';
 
   @override
   String get importClientCert => 'Import Client Certificate(.p12)';
@@ -740,8 +743,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get androidRoot => 'System Certificate (ROOT Device)';
 
   @override
-  String get androidRootMagisk =>
-      'Magisk module: \nAndroid ROOT devices can be used Magisk ProxyPinCA System Certificate Module, After installing and restarting the phone Check the system certificate to see if there is a ProxyPinCA certificate. If there is, it indicates that the certificate has been successfully installed。';
+  String get androidRootMagisk => 'Magisk module: \nAndroid ROOT devices can be used Magisk ProxyPinCA System Certificate Module, After installing and restarting the phone Check the system certificate to see if there is a ProxyPinCA certificate. If there is, it indicates that the certificate has been successfully installed。';
 
   @override
   String androidRootRename(Object name) {
@@ -758,12 +760,10 @@ class AppLocalizationsPt extends AppLocalizations {
   String get androidUserCATips => 'Tips: Android7+ many apps will not trust user certificates';
 
   @override
-  String get androidUserCAInstall =>
-      'Open settings -> Security -> Encryption and credentials -> Install certificate -> CA certificate';
+  String get androidUserCAInstall => 'Open settings -> Security -> Encryption and credentials -> Install certificate -> CA certificate';
 
   @override
-  String get androidUserXposed =>
-      'It is recommended to use the Xposed module for packet capture (no need for ROOT), click to view wiki';
+  String get androidUserXposed => 'It is recommended to use the Xposed module for packet capture (no need for ROOT), click to view wiki';
 
   @override
   String get configWifiProxy => 'Configure mobile Wi-Fi proxy';
@@ -870,8 +870,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get invalidQRCode => 'Unrecognized QR code';
 
   @override
-  String get remoteConnectFail =>
-      'Connection failed，Please check if it is allowed on the same LAN and firewall, iOS needs to enable local network permissions';
+  String get remoteConnectFail => 'Connection failed，Please check if it is allowed on the same LAN and firewall, iOS needs to enable local network permissions';
 
   @override
   String get remoteConnectSuccessTips => 'Your phone needs to enable packet capture in order to capture requests';
@@ -898,14 +897,19 @@ class AppLocalizationsPt extends AppLocalizations {
   String get memoryCleanup => 'Memory Cleanup';
 
   @override
-  String get memoryCleanupSubtitle =>
-      'Automatically clean up requests on memory limit reached and keep 32 most recent after cleaning';
+  String get memoryCleanupSubtitle => 'Automatically clean up requests on memory limit reached and keep 32 most recent after cleaning';
 
   @override
   String get clearConfirm => 'Confirm before clearing captured records';
 
   @override
   String get clearConfirmSubtitle => 'Show a confirmation dialog before clearing captured records';
+
+  @override
+  String get rememberSearch => 'Remember last search';
+
+  @override
+  String get rememberSearchSubtitle => 'Restore and apply the last search on startup';
 
   @override
   String get unlimited => 'Unlimited';
@@ -923,8 +927,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get externalProxyConnectFailure => 'External Proxy Connect failure';
 
   @override
-  String get externalProxyFailureConfirm =>
-      'Access to all http will fail due to network connectivity issues，Do you want to continue setting up external proxies。';
+  String get externalProxyFailureConfirm => 'Access to all http will fail due to network connectivity issues，Do you want to continue setting up external proxies。';
 
   @override
   String get mobileDisplayPacketCapture => 'Mobile Display Packet Capture:';
@@ -941,8 +944,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get proxyIgnoreDomain => 'Proxy Bypass';
 
   @override
-  String get domainWhitelistDescribe =>
-      'Only proxy domain names on the whitelist. If the whitelist is enabled, the blacklist will be invalid';
+  String get domainWhitelistDescribe => 'Only proxy domain names on the whitelist. If the whitelist is enabled, the blacklist will be invalid';
 
   @override
   String get domainBlacklistDescribe => 'Domain names on the blacklist will not be proxied';
@@ -1166,11 +1168,13 @@ class AppLocalizationsPt extends AppLocalizations {
   String get sponsorSupport => 'Support ongoing development';
 
   @override
-  String get sponsorThanks =>
-      'Thank you for supporting this open-source project by choosing any of the following methods to help its long-term development.';
+  String get sponsorThanks => 'Thank you for supporting this open-source project by choosing any of the following methods to help its long-term development.';
 
   @override
   String get sponsorAfdian => 'AFDIAN';
+
+  @override
+  String get meshPinSubtitle => 'Private mesh networking and remote desktop across your devices';
 
   @override
   String get privacy => 'Privacy';
@@ -1179,8 +1183,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get privacyPolicy => 'Privacy Policy';
 
   @override
-  String get privacyContent =>
-      'This open-source packet capture tool runs entirely on your device. It has no backend server and does not collect, store, or upload any personal data. All captured traffic is processed locally and is only forwarded when you explicitly use remote forwarding. Permissions (e.g., network, storage, and camera for QR codes) are used solely to provide features. You can audit the behavior in the public source code.';
+  String get privacyContent => 'This open-source packet capture tool runs entirely on your device. It has no backend server and does not collect, store, or upload any personal data. All captured traffic is processed locally and is only forwarded when you explicitly use remote forwarding. Permissions (e.g., network, storage, and camera for QR codes) are used solely to provide features. You can audit the behavior in the public source code.';
 
   @override
   String get requestCrypto => 'Request Crypto';
@@ -1276,8 +1279,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get mcpService => 'MCP Server';
 
   @override
-  String get mcpServiceDescribe =>
-      'Starts a local HTTP server for Model Context Protocol (MCP) communication with AI tools such as Claude.';
+  String get mcpServiceDescribe => 'Starts a local HTTP server for Model Context Protocol (MCP) communication with AI tools such as Claude.';
 
   @override
   String get mcpEnable => 'Enable MCP Server';
@@ -1303,8 +1305,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get mcpAboutTitle => 'About MCP Integration';
 
   @override
-  String get mcpAboutText =>
-      'MCP (Model Context Protocol) lets AI assistants like Claude interact with ProxyPin. AI can read captured HTTP traffic, create debugging rules (Map Local, Map Remote, Breakpoints), and help analyze network issues.';
+  String get mcpAboutText => 'MCP (Model Context Protocol) lets AI assistants like Claude interact with ProxyPin. AI can read captured HTTP traffic, create debugging rules (Map Local, Map Remote, Breakpoints), and help analyze network issues.';
 
   @override
   String get mcpLearnMore => 'Learn more about MCP';
@@ -1316,8 +1317,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get mcpListenAddress => 'Listen address';
 
   @override
-  String get mcpListenAddressDescribe =>
-      '127.0.0.1 allows only clients on this device; 0.0.0.0 allows clients on this device and the local network.';
+  String get mcpListenAddressDescribe => '127.0.0.1 allows only clients on this device; 0.0.0.0 allows clients on this device and the local network.';
 
   @override
   String get mcpPortInvalid => 'Please enter a valid port between 1024 and 65535';
@@ -1329,30 +1329,25 @@ class AppLocalizationsPt extends AppLocalizations {
   String get mcpAuthEnabled => 'Exigir token de acesso';
 
   @override
-  String get mcpAuthEnabledDescribe =>
-      'When disabled, clients can connect without credentials. Disable only on a trusted device or network.';
+  String get mcpAuthEnabledDescribe => 'When disabled, clients can connect without credentials. Disable only on a trusted device or network.';
 
   @override
-  String get mcpLanGuide =>
-      'Keep this phone and your computer on the same Wi-Fi, then run one of the commands below in your computer\'s terminal, or paste the configuration into your AI client\'s MCP settings.';
+  String get mcpLanGuide => 'Keep this phone and your computer on the same Wi-Fi, then run one of the commands below in your computer\'s terminal, or paste the configuration into your AI client\'s MCP settings.';
 
   @override
-  String get mcpLanTokenNote =>
-      'The token authorizes full access to the MCP tools. Tap the refresh button next to the token to revoke it and issue a new one.';
+  String get mcpLanTokenNote => 'The token authorizes full access to the MCP tools. Tap the refresh button next to the token to revoke it and issue a new one.';
 
   @override
   String get mcpOtherClients => 'Other AI clients';
 
   @override
-  String get mcpOtherClientsHint =>
-      'Universal Streamable HTTP config for Cursor, Cline, Gemini CLI, Cherry Studio, VS Code Copilot and other MCP clients. Paste the URL and Bearer token, or the full JSON, into the client\'s MCP settings.';
+  String get mcpOtherClientsHint => 'Universal Streamable HTTP config for Cursor, Cline, Gemini CLI, Cherry Studio, VS Code Copilot and other MCP clients. Paste the URL and Bearer token, or the full JSON, into the client\'s MCP settings.';
 
   @override
   String get mcpOneClick => 'One-click setup on your computer';
 
   @override
-  String get mcpOneClickHint =>
-      'Copy the matching command and run it on the computer: Terminal for macOS/Linux, PowerShell for Windows. It auto-detects installed AI clients (Claude Code, Codex, Cursor, Gemini CLI) and configures them over Wi-Fi.';
+  String get mcpOneClickHint => 'Copy the matching command and run it on the computer: Terminal for macOS/Linux, PowerShell for Windows. It auto-detects installed AI clients (Claude Code, Codex, Cursor, Gemini CLI) and configures them over Wi-Fi.';
 
   @override
   String get mcpRegenerateToken => 'Reset token';
@@ -1498,11 +1493,23 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get filtered => 'Filtered';
+
+  @override
+  String get timeFormat => 'Formato da hora';
+
+  @override
+  String get timeFormatSubtitle => 'Exibição da hora das requisições (12h / 24h)';
+
+  @override
+  String get timeFormat24 => '24h';
+
+  @override
+  String get timeFormat12 => '12h';
 }
 
 /// The translations for Portuguese, as used in Brazil (`pt_BR`).
 class AppLocalizationsPtBr extends AppLocalizationsPt {
-  AppLocalizationsPtBr() : super('pt_BR');
+  AppLocalizationsPtBr(): super('pt_BR');
 
   @override
   String get breakpoint => 'Pontos de interrupção';
@@ -2142,8 +2149,7 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get externalProxyConnectFailure => 'Falha ao conectar ao proxy externo';
 
   @override
-  String get externalProxyFailureConfirm =>
-      'Problemas de rede farão falhar o acesso. Deseja continuar com o proxy externo?';
+  String get externalProxyFailureConfirm => 'Problemas de rede farão falhar o acesso. Deseja continuar com o proxy externo?';
 
   @override
   String get mobileDisplayPacketCapture => 'Mostrar captura no móvel:';
@@ -2155,8 +2161,7 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get proxyIgnoreDomain => 'Proxy ignora domínio';
 
   @override
-  String get domainWhitelistDescribe =>
-      'Apenas domínios da lista branca serão proxyados. Ao ativar, a lista negra fica inativa.';
+  String get domainWhitelistDescribe => 'Apenas domínios da lista branca serão proxyados. Ao ativar, a lista negra fica inativa.';
 
   @override
   String get domainBlacklistDescribe => 'Domínios da lista negra não serão proxyados';
@@ -2321,8 +2326,7 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get weakNetworkRules => 'Regras de URL';
 
   @override
-  String get mcpServiceDescribe =>
-      'Inicia um servidor HTTP local para a comunicação do Model Context Protocol (MCP) com ferramentas de IA como o Claude.';
+  String get mcpServiceDescribe => 'Inicia um servidor HTTP local para a comunicação do Model Context Protocol (MCP) com ferramentas de IA como o Claude.';
 
   @override
   String get replayTasks => 'Tarefas de repetição';
@@ -2347,4 +2351,16 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get overview => 'Visão geral';
+
+  @override
+  String get timeFormat => 'Formato da hora';
+
+  @override
+  String get timeFormatSubtitle => 'Exibição da hora das requisições (12h / 24h)';
+
+  @override
+  String get timeFormat24 => '24h';
+
+  @override
+  String get timeFormat12 => '12h';
 }

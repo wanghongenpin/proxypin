@@ -1,0 +1,19 @@
+ProxyPin is a free, open-source HTTP(S) packet capture and man-in-the-middle (MITM) proxy built with Flutter. It runs a local VPN on your device, so no root and no manual Wi-Fi proxy setup are required to inspect the traffic of other apps.
+
+Key features:
+
+• Capture and inspect HTTP(S) requests and responses, including WebSocket text and binary frames
+• One-tap local VPN capture, with domain filtering to intercept only the traffic you need
+• Scan-to-connect between phone and desktop: forward and sync traffic across devices without manual proxy configuration
+• JavaScript scripting: write scripts to inspect or modify requests and responses
+• Request rewrite, mapping, blocking and AES decryption rules
+• Searchable history with multi-select batch management; HAR import and export
+• Built-in toolbox: QR scanner and generator, common encoders, regex tester and more
+• AMOLED black theme, Material Design and multiple UI languages
+
+Privacy:
+
+• No accounts, no ads, no analytics and no tracking SDKs
+• All captured data stays on your device
+
+ProxyPin is licensed under Apache-2.0 and developed in the open on GitHub, with desktop builds for Windows, macOS and Linux.

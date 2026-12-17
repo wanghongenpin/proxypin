@@ -20,15 +20,14 @@ import 'package:proxypin/ui/component/search_condition.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/utils/flutter_compat.dart';
 
-import '../../component/model/search_model.dart';
+import '../../component/traffic_search.dart';
 
 /// 列表底部搜索：旧版胶囊样式（圆角 20 + 阴影），左搜索图标开条件弹窗，右响应类型下拉
 /// @author wanghongen
 /// 2023/10/8
-class Search extends StatefulWidget {
-  final Function(SearchModel searchModel)? onSearch;
+class Search extends TrafficSearch {
 
-  const Search({super.key, this.onSearch});
+  const Search({super.key, super.onSearch, super.config});
 
   @override
   State<StatefulWidget> createState() {
@@ -36,12 +35,7 @@ class Search extends StatefulWidget {
   }
 }
 
-class SearchState extends State<Search> {
-  SearchModel searchModel = SearchModel();
-  bool searched = false;
-  TextEditingController keywordController = TextEditingController();
-  bool changing = false;
-
+class SearchState extends TrafficSearchState<Search> {
   AppLocalizations get localizations => AppLocalizations.of(context)!;
 
   @override
@@ -62,19 +56,9 @@ class SearchState extends State<Search> {
             cursorHeight: 18,
             controller: keywordController,
             style: const TextStyle(fontSize: 14),
-            onChanged: (val) async {
-              searchModel.keyword = val;
-              if (!changing) {
-                changing = true;
-                Future.delayed(const Duration(milliseconds: 500), () {
-                  changing = false;
-                  if (!searched) {
-                    searchModel.searchOptions = {Option.url, Option.method, Option.responseContentType};
-                  }
-                  widget.onSearch?.call(searchModel);
-                });
-              }
-            },
+            textInputAction: TextInputAction.search,
+            onChanged: changeKeyword,
+            onSubmitted: (_) => submitSearch(),
             decoration: InputDecoration(
               contentPadding: const EdgeInsets.all(0),
               enabledBorder: OutlineInputBorder(
@@ -95,9 +79,8 @@ class SearchState extends State<Search> {
                 setState(() {
                   searchModel.responseContentTypes = contentType == null ? {} : {contentType};
                   searchModel.protocols = {};
-                  searched = searchModel.isNotEmpty;
                 });
-                widget.onSearch?.call(searchModel);
+                submitSearch();
               }),
             ),
           ),
@@ -105,9 +88,6 @@ class SearchState extends State<Search> {
   }
 
   void searchDialog() {
-    if (!searched) {
-      searchModel.searchOptions = {Option.url};
-    }
     // 搜索框在列表底部，条件面板需按底边锚定向上展开；与内部菜单使用同一 Navigator，避免菜单被面板遮挡。
     var theme = Theme.of(context);
     var box = context.findRenderObject() as RenderBox;
@@ -144,14 +124,7 @@ class SearchState extends State<Search> {
                                     child: SearchConditions(
                                         searchModel: searchModel,
                                         onClose: () => Navigator.of(dialogContext).pop(),
-                                        onSearch: (val) {
-                                          setState(() {
-                                            searchModel = val;
-                                            searched = searchModel.isNotEmpty;
-                                            keywordController.text = searchModel.keyword ?? '';
-                                            widget.onSearch?.call(searchModel);
-                                          });
-                                        }))))))),
+                                        onSearch: applySearch))))))),
           ]);
         });
   }

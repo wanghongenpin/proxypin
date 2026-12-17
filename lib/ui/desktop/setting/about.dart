@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/ui/app_update/app_update_repository.dart';
+import 'package:proxypin/ui/component/meshpin_promotion.dart';
 import 'package:proxypin/ui/configuration.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -104,6 +105,13 @@ class _AppUpdateStateChecking extends State<DesktopAbout> {
                 subtitle: Text(localizations.sponsorSupport, style: const TextStyle(fontSize: 11)),
                 trailing: const Icon(Icons.favorite, color: Colors.redAccent, size: 21),
                 onTap: () => _showSponsorDialog(),
+              ),
+              ListTile(
+                dense: true,
+                title: const Text('MeshPin'),
+                subtitle: Text(localizations.meshPinSubtitle, style: const TextStyle(fontSize: 11)),
+                trailing: const Icon(Icons.open_in_new, size: 21),
+                onTap: () => openMeshPinDownload(),
               ),
             ],
           )),

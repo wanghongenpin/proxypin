@@ -224,6 +224,10 @@
   "resetDefaultCADescribe": "確定要重置為預設根憑證嗎？預設憑證對所有使用者相同。",
   "exportCaP12": "匯出根憑證 (.p12)",
   "importCaP12": "匯入根憑證 (.p12)",
+  "legacyCaChainAuto": "自動（按用戶端匹配）",
+  "legacyCaChainAutoShort": "自動",
+  "legacyCaChainOff": "關閉",
+  "legacyCaChainTitle": "簽章鏈",
   "trustCa": "信任憑證",
   "exportCA": "匯出根憑證",
   "exportPrivateKey": "匯出私鑰",
@@ -283,6 +287,8 @@
   "memoryCleanupSubtitle": "到記憶體限制自動清理請求，清理後保留最近32條請求",
   "clearConfirm": "清理抓包記錄前確認",
   "clearConfirmSubtitle": "開啟後，點擊清理抓包記錄會先彈出確認框",
+  "rememberSearch": "記住上次搜尋",
+  "rememberSearchSubtitle": "啟動時自動恢復並套用上次搜尋條件",
   "unlimited": "無限制",
   "custom": "自訂",
   "externalProxyAuth": "代理認證 (可選)",
@@ -361,6 +367,7 @@
   "sponsorSupport": "支持項目持續開發",
   "sponsorThanks": "感謝支持，可用以下方式協助項目發展。",
   "sponsorAfdian": "愛發電贊助",
+  "meshPinSubtitle": "跨裝置組網與遠端桌面，連接你的私有網路",
   "privacyPolicy": "隱私協議",
   "privacyContent": "本工具僅在本機處理抓包資料，不會蒐集或上傳個資。",
   "local": "本地",
@@ -432,5 +439,9 @@
   "pinnedDragSort": "已固定（拖曳排序）",
   "pinToolsHint": "全部功能（點 + 固定到工具欄）",
   "image": "圖片",
-  "filtered": "過濾"
+  "filtered": "過濾",
+  "timeFormat": "時間格式",
+  "timeFormatSubtitle": "請求列表時間顯示格式 (12小時 / 24小時)",
+  "timeFormat24": "24小時",
+  "timeFormat12": "12小時"
 }

@@ -42,6 +42,7 @@ class AppColors {
   static const httpsProxy = Color(0xFF57916F); // HTTPS 抓包 · 绿
   static const filter = Color(0xFFCE8359); // 域名过滤 · 橙
   static const proxyPort = Color(0xFF7185D6); // 代理端口 · 蓝紫
+  static const systemProxy = Color(0xFF54A396); // 系统代理 · 青绿
   static const socks5 = Color(0xFF64748B); // SOCKS5 · 石板灰（S5 字符块）
   static const http2 = Color(0xFF5A87AE); // HTTP/2 · 钢蓝（H2 字符块）
   static const proxyIgnoreDomain = Color(0xFF64748B); // 代理忽略域名 · 石板灰
@@ -49,6 +50,7 @@ class AppColors {
   static const mcp = Color(0xFF8A6DB8); // MCP 服务 · 紫
   static const preference = Color(0xFF8080C6); // 偏好设置 · 靛蓝
   static const about = Color(0xFF5A87AE); // 关于 · 钢蓝
+  static const meshPin = Color(0xFF527FCA); // MeshPin · 品牌蓝
 
   // ---- 工具箱 ----
   static const toolHttp = Color(0xFF7185D6);

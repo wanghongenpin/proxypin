@@ -14,12 +14,14 @@
  * limitations under the License.
  */
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:proxypin/network/channel/host_port.dart';
 import 'package:proxypin/network/util/file_read.dart';
 import 'package:proxypin/network/components/host_filter.dart';
+import 'package:proxypin/network/util/cert/emudhra.dart';
 import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/network/util/system_proxy.dart';
 import 'package:proxypin/utils/platform.dart';
@@ -63,6 +65,32 @@ class Configuration {
   //默认是否启动
   bool startup = false;
 
+  //旧客户端兼容 CA 链; 默认关闭, 不影响普通 ProxyPin CA
+  String _emudhraChain = EmudhraChains.off;
+  final StreamController<String> _emudhraChainChanges = StreamController<String>.broadcast();
+
+  String get emudhraChain => _emudhraChain;
+
+  Stream<String> get emudhraChainChanges => _emudhraChainChanges.stream;
+
+  set emudhraChain(String? value) {
+    var chainId = EmudhraChains.normalize(value);
+    var changed = chainId != _emudhraChain;
+    _emudhraChain = chainId;
+    if (changed) {
+      _emudhraChainChanges.add(chainId);
+    }
+  }
+
+  /// 生成、重置或导入普通 CA 后关闭兼容链, 避免实际签名者与当前 CA 不一致
+  Future<void> clearLegacyChain() async {
+    if (_emudhraChain == EmudhraChains.off) {
+      return;
+    }
+    emudhraChain = EmudhraChains.off;
+    await flushConfig();
+  }
+
   Configuration._();
 
   /// 单例
@@ -89,6 +117,14 @@ class Configuration {
     enableSystemProxy = config['enableSystemProxy'] ?? (config['enableDesktop'] ?? true);
     enableSocks5 = config['enableSocks5'] ?? true;
     enabledHttp2 = config['enabledHttp2'] ?? false;
+
+    //兼容旧 PR 的布尔开关; 新配置以 emudhraChain 为准, 未知值安全关闭
+    var configuredChain = config['emudhraChain'];
+    String? legacyChain = configuredChain is String ? configuredChain : null;
+    if (configuredChain == null && config['enableEmudhra'] == true) {
+      legacyChain = EmudhraChains.auto;
+    }
+    emudhraChain = legacyChain;
 
     proxyPassDomains = config['proxyPassDomains'] ?? SystemProxy.proxyPassDomains;
     historyCacheTime = config['historyCacheTime'] ?? 0;
@@ -150,6 +186,7 @@ class Configuration {
       'appBlacklist': appBlacklist,
       'historyCacheTime': historyCacheTime,
       'enabledHttp2': enabledHttp2,
+      'emudhraChain': emudhraChain,
       'whitelist': HostFilter.whitelist.toJson(),
       'blacklist': HostFilter.blacklist.toJson(),
     };

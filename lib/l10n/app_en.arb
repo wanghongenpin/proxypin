@@ -234,6 +234,10 @@
   "exportCaP12": "Export Root Certificate(.p12)",
   "importCaP12": "Import Root Certificate(.p12)",
   "clientCertificate": "Client Certificate (mTLS)",
+  "legacyCaChainAuto": "Auto (client matching)",
+  "legacyCaChainAutoShort": "Auto",
+  "legacyCaChainOff": "Off",
+  "legacyCaChainTitle": "Signing chain",
   "importClientCert": "Import Client Certificate(.p12)",
   "expires": "Expires",
   "expired": "Expired",
@@ -297,6 +301,8 @@
   "memoryCleanupSubtitle": "Automatically clean up requests on memory limit reached and keep 32 most recent after cleaning",
   "clearConfirm": "Confirm before clearing captured records",
   "clearConfirmSubtitle": "Show a confirmation dialog before clearing captured records",
+  "rememberSearch": "Remember last search",
+  "rememberSearchSubtitle": "Restore and apply the last search on startup",
   "unlimited": "Unlimited",
   "custom": "Custom",
   "externalProxyAuth": "Proxy Auth (Optional)",
@@ -393,6 +399,7 @@
   "sponsorSupport": "Support ongoing development",
   "sponsorThanks": "Thank you for supporting this open-source project by choosing any of the following methods to help its long-term development.",
   "sponsorAfdian": "AFDIAN",
+  "meshPinSubtitle": "Private mesh networking and remote desktop across your devices",
   "privacy": "Privacy",
   "privacyPolicy": "Privacy Policy",
   "privacyContent": "This open-source packet capture tool runs entirely on your device. It has no backend server and does not collect, store, or upload any personal data. All captured traffic is processed locally and is only forwarded when you explicitly use remote forwarding. Permissions (e.g., network, storage, and camera for QR codes) are used solely to provide features. You can audit the behavior in the public source code.",
@@ -529,5 +536,9 @@
   "pinnedDragSort": "Pinned (drag to reorder)",
   "pinToolsHint": "All tools (tap + to pin to toolbar)",
   "image": "Image",
-  "filtered": "Filtered"
+  "filtered": "Filtered",
+  "timeFormat": "Time Format",
+  "timeFormatSubtitle": "Request timestamp display (12h / 24h)",
+  "timeFormat24": "24h",
+  "timeFormat12": "12h"
 }

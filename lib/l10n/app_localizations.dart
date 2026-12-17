@@ -12,8 +12,6 @@ import 'app_localizations_th.dart' deferred as app_localizations_th;
 import 'app_localizations_vi.dart' deferred as app_localizations_vi;
 import 'app_localizations_zh.dart' deferred as app_localizations_zh;
 
-// ignore_for_file: type=lint
-
 /// Callers can lookup localized strings with an instance of AppLocalizations
 /// returned by `AppLocalizations.of(context)`.
 ///
@@ -1474,6 +1472,30 @@ abstract class AppLocalizations {
   /// **'Client Certificate (mTLS)'**
   String get clientCertificate;
 
+  /// No description provided for @legacyCaChainAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto (client matching)'**
+  String get legacyCaChainAuto;
+
+  /// No description provided for @legacyCaChainAutoShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get legacyCaChainAutoShort;
+
+  /// No description provided for @legacyCaChainOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get legacyCaChainOff;
+
+  /// No description provided for @legacyCaChainTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing chain'**
+  String get legacyCaChainTitle;
+
   /// No description provided for @importClientCert.
   ///
   /// In en, this message translates to:
@@ -1851,6 +1873,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show a confirmation dialog before clearing captured records'**
   String get clearConfirmSubtitle;
+
+  /// No description provided for @rememberSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember last search'**
+  String get rememberSearch;
+
+  /// No description provided for @rememberSearchSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore and apply the last search on startup'**
+  String get rememberSearchSubtitle;
 
   /// No description provided for @unlimited.
   ///
@@ -2367,6 +2401,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AFDIAN'**
   String get sponsorAfdian;
+
+  /// No description provided for @meshPinSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Private mesh networking and remote desktop across your devices'**
+  String get meshPinSubtitle;
 
   /// No description provided for @privacy.
   ///
@@ -2979,6 +3019,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Filtered'**
   String get filtered;
+
+  /// No description provided for @timeFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Time Format'**
+  String get timeFormat;
+
+  /// No description provided for @timeFormatSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Request timestamp display (12h / 24h)'**
+  String get timeFormatSubtitle;
+
+  /// No description provided for @timeFormat24.
+  ///
+  /// In en, this message translates to:
+  /// **'24h'**
+  String get timeFormat24;
+
+  /// No description provided for @timeFormat12.
+  ///
+  /// In en, this message translates to:
+  /// **'12h'**
+  String get timeFormat12;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
@@ -2997,52 +3061,42 @@ class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> 
 }
 
 Future<AppLocalizations> lookupAppLocalizations(Locale locale) {
+
   // Lookup logic when language+script codes are specified.
   switch (locale.languageCode) {
-    case 'zh':
-      {
-        switch (locale.scriptCode) {
-          case 'Hant':
-            return app_localizations_zh
-                .loadLibrary()
-                .then((dynamic _) => app_localizations_zh.AppLocalizationsZhHant());
-        }
-        break;
-      }
+    case 'zh': {
+  switch (locale.scriptCode) {
+    case 'Hant': return app_localizations_zh.loadLibrary().then((dynamic _) => app_localizations_zh.AppLocalizationsZhHant());
+   }
+  break;
+   }
   }
 
   // Lookup logic when language+country codes are specified.
   switch (locale.languageCode) {
-    case 'pt':
-      {
-        switch (locale.countryCode) {
-          case 'BR':
-            return app_localizations_pt.loadLibrary().then((dynamic _) => app_localizations_pt.AppLocalizationsPtBr());
-        }
-        break;
-      }
+    case 'pt': {
+  switch (locale.countryCode) {
+    case 'BR': return app_localizations_pt.loadLibrary().then((dynamic _) => app_localizations_pt.AppLocalizationsPtBr());
+   }
+  break;
+   }
   }
 
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
-    case 'en':
-      return app_localizations_en.loadLibrary().then((dynamic _) => app_localizations_en.AppLocalizationsEn());
-    case 'es':
-      return app_localizations_es.loadLibrary().then((dynamic _) => app_localizations_es.AppLocalizationsEs());
-    case 'id':
-      return app_localizations_id.loadLibrary().then((dynamic _) => app_localizations_id.AppLocalizationsId());
-    case 'pt':
-      return app_localizations_pt.loadLibrary().then((dynamic _) => app_localizations_pt.AppLocalizationsPt());
-    case 'th':
-      return app_localizations_th.loadLibrary().then((dynamic _) => app_localizations_th.AppLocalizationsTh());
-    case 'vi':
-      return app_localizations_vi.loadLibrary().then((dynamic _) => app_localizations_vi.AppLocalizationsVi());
-    case 'zh':
-      return app_localizations_zh.loadLibrary().then((dynamic _) => app_localizations_zh.AppLocalizationsZh());
+    case 'en': return app_localizations_en.loadLibrary().then((dynamic _) => app_localizations_en.AppLocalizationsEn());
+    case 'es': return app_localizations_es.loadLibrary().then((dynamic _) => app_localizations_es.AppLocalizationsEs());
+    case 'id': return app_localizations_id.loadLibrary().then((dynamic _) => app_localizations_id.AppLocalizationsId());
+    case 'pt': return app_localizations_pt.loadLibrary().then((dynamic _) => app_localizations_pt.AppLocalizationsPt());
+    case 'th': return app_localizations_th.loadLibrary().then((dynamic _) => app_localizations_th.AppLocalizationsTh());
+    case 'vi': return app_localizations_vi.loadLibrary().then((dynamic _) => app_localizations_vi.AppLocalizationsVi());
+    case 'zh': return app_localizations_zh.loadLibrary().then((dynamic _) => app_localizations_zh.AppLocalizationsZh());
   }
 
-  throw FlutterError('AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+  throw FlutterError(
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.'
+  );
 }

@@ -53,6 +53,28 @@ class SearchModel {
 
   SearchModel([this.keyword]);
 
+  // Only persist the keyword and how it is matched, not temporary traffic filters.
+  Map<String, dynamic> toSearchPreferences() => {
+        'keyword': keyword,
+        'options': searchOptions.map((option) => option.name).toList(),
+        'caseSensitive': caseSensitive.value,
+        'isRegExp': isRegExp.value,
+      };
+
+  factory SearchModel.fromSearchPreferences(Map<String, dynamic> json) {
+    final keyword = json['keyword'];
+    final model = SearchModel(keyword is String ? keyword : null);
+    final names = json['options'];
+    if (names is List) {
+      final options = Option.values.where((option) => names.contains(option.name)).toSet();
+      // An explicitly empty scope is valid. Fall back to URL for unknown names.
+      if (names.isEmpty || options.isNotEmpty) model.searchOptions = options;
+    }
+    model.caseSensitive.value = json['caseSensitive'] == true;
+    model.isRegExp.value = json['isRegExp'] == true;
+    return model;
+  }
+
   bool get isNotEmpty {
     return keyword?.trim().isNotEmpty == true ||
         requestMethod != null ||

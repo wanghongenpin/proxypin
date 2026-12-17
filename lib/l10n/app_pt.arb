@@ -10,6 +10,10 @@
   "pause": "Pausar",
   "resume": "Retomar",
   "overview": "Visão geral",
-  "mcpAuthEnabled": "Exigir token de acesso"
+  "mcpAuthEnabled": "Exigir token de acesso",
+  "timeFormat": "Formato da hora",
+  "timeFormatSubtitle": "Exibição da hora das requisições (12h / 24h)",
+  "timeFormat24": "24h",
+  "timeFormat12": "12h"
 }
 

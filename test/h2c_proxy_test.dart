@@ -9,6 +9,8 @@ import 'package:proxypin/network/channel/channel.dart';
 import 'package:proxypin/network/channel/channel_context.dart';
 import 'package:proxypin/network/channel/network.dart';
 import 'package:proxypin/network/components/host_filter.dart';
+import 'package:proxypin/network/components/manager/request_rewrite_manager.dart';
+import 'package:proxypin/network/components/manager/rewrite_rule.dart';
 import 'package:proxypin/network/handle/http_proxy_handle.dart';
 import 'package:proxypin/network/http/codec.dart';
 import 'package:proxypin/network/http/h2/hpack/hpack.dart';
@@ -68,6 +70,7 @@ class _Client {
   final responses = <int, Completer<List<int>>>{};
   final bodies = <int, List<int>>{};
   final headers = <int, Map<String, String>>{};
+  final trailers = <int, Map<String, String>>{};
   final settings = Completer<void>();
   final pingAck = Completer<void>();
   bool deferSettingsAcks = false;
@@ -94,7 +97,12 @@ class _Client {
         }
         if (type == 6 && flags == 1 && !pingAck.isCompleted) pingAck.complete();
         if (type == 1) {
-          headers[stream] = {for (final header in decoder.decode(payload)) header.nameString: header.valueString};
+          final decoded = {for (final header in decoder.decode(payload)) header.nameString: header.valueString};
+          if (decoded.containsKey(':status')) {
+            headers[stream] = decoded;
+          } else {
+            trailers[stream] = decoded;
+          }
         }
         if (type == 0) bodies.putIfAbsent(stream, () => []).addAll(payload);
         if ((type == 0 || type == 1) && (flags & 1) != 0) {
@@ -104,7 +112,7 @@ class _Client {
     });
   }
 
-  List<int> request(int stream, int originPort, String path, {String? body}) {
+  List<int> request(int stream, int originPort, String path, {String? body, String? method}) {
     responses.putIfAbsent(stream, Completer<List<int>>.new);
     final payload = body == null ? <int>[] : utf8.encode(body);
     return [
@@ -113,7 +121,7 @@ class _Client {
           body == null ? 5 : 4,
           stream,
           encoder.encode([
-            Header.ascii(':method', body == null ? 'GET' : 'POST'),
+            Header.ascii(':method', method ?? (body == null ? 'GET' : 'POST')),
             Header.ascii(':scheme', 'http'),
             Header.ascii(':authority', '127.0.0.1:$originPort'),
             Header.ascii(':path', path),
@@ -124,10 +132,10 @@ class _Client {
     ];
   }
 
-  Future<String> response(int stream) async {
+  Future<String> response(int stream, {bool compressed = true}) async {
     final bytes = await responses[stream]!.future.timeout(const Duration(seconds: 8));
     expect(headers[stream]?[':status'], '200');
-    return utf8.decode(io.gzip.decode(bytes));
+    return utf8.decode(compressed ? io.gzip.decode(bytes) : bytes);
   }
 }
 
@@ -198,6 +206,24 @@ void main() {
             if ((type == 0 || type == 1) && (flags & 1) != 0) {
               final request = received[stream]!;
               expect(request[':authority'], '127.0.0.1:${origin.port}');
+              if (request[':path'] == '/grpc') {
+                socket.add([
+                  ..._frame(
+                    1,
+                    4,
+                    stream,
+                    encoder.encode([Header.ascii(':status', '200'), Header.ascii('content-type', 'application/grpc')]),
+                  ),
+                  ..._frame(0, 0, stream, utf8.encode('grpc-response')),
+                  ..._frame(
+                    1,
+                    5,
+                    stream,
+                    encoder.encode([Header.ascii('grpc-status', '0'), Header.ascii('grpc-message', '')]),
+                  ),
+                ]);
+                continue;
+              }
               final reply = '${request[':path']}|${utf8.decode(requestBodies[stream] ?? [])}';
               final compressed = io.gzip.encode(utf8.encode(reply));
               socket.add([
@@ -273,6 +299,92 @@ void main() {
     expect(exported['response']['_responseAvailable'], isTrue);
     expect(exported['response']['_originalContentEncoding'], 'gzip');
     expect(exported['response']['content']['text'], '/first?q=1|');
+  });
+
+  test('gRPC trailing HEADERS complete the response and reach the client', () async {
+    final peer = await client();
+    peer.socket.add([
+      ...ascii.encode(_preface),
+      ..._frame(4, 0, 0, []),
+      ...peer.request(1, origin.port, '/grpc', body: 'request'),
+    ]);
+
+    final responseBody = await peer.responses[1]!.future.timeout(const Duration(seconds: 8));
+    expect(utf8.decode(responseBody), 'grpc-response');
+    expect(peer.headers[1]?[':status'], '200');
+    expect(peer.headers[1]?['grpc-status'], isNull);
+    expect(peer.trailers[1]?['grpc-status'], '0');
+    expect(peer.trailers[1]?['grpc-message'], '');
+
+    expect(capture.requests.single.bodyAsString, 'request');
+    final response = capture.responses.single;
+    expect(response.status.code, 200);
+    expect(response.bodyAsString, 'grpc-response');
+    expect(response.trailers?.get('grpc-status'), '0');
+    expect(response.trailers?.get('grpc-message'), '');
+
+    final exported = Har.toHar(capture.requests.single);
+    expect(exported['response']['_trailers'], [
+      {'name': 'grpc-status', 'value': '0'},
+      {'name': 'grpc-message', 'value': ''},
+    ]);
+    final restored = Har.toRequest(exported);
+    expect(restored.response?.trailers?.get('grpc-status'), '0');
+    expect(restored.response?.trailers?.get('grpc-message'), '');
+  });
+
+  test('redirected h2 stream uses an isolated upstream and later streams keep their origin', () async {
+    final manager = await RequestRewriteManager.instance;
+    final previousEnabled = manager.enabled;
+    final previousRules = List<RequestRewriteRule>.from(manager.rules);
+    final previousItems = Map<RequestRewriteRule, List<RewriteItem>>.from(manager.rewriteItemsCache);
+    addTearDown(() {
+      manager.enabled = previousEnabled;
+      manager.rules
+        ..clear()
+        ..addAll(previousRules);
+      manager.rewriteItemsCache
+        ..clear()
+        ..addAll(previousItems);
+    });
+
+    // 明文重定向目标也走独立 h1 上游；另起一个普通 HTTP/1.1 origin 作为 B。
+    final target = await io.HttpServer.bind(io.InternetAddress.loopbackIPv4, 0);
+    target.listen((request) async {
+      request.response.write('B:${request.uri.path}');
+      await request.response.close();
+    });
+    addTearDown(() => target.close(force: true));
+
+    final rule = RequestRewriteRule(
+      enabled: true,
+      url: 'http://127.0.0.1:${origin.port}/redirect',
+      type: RuleType.redirect,
+      method: HttpMethod.post,
+    );
+    final item = RewriteItem(RewriteType.redirect, true)..redirectUrl = 'http://127.0.0.1:${target.port}/to-b';
+    manager.enabled = true;
+    manager.rules
+      ..clear()
+      ..add(rule);
+    manager.rewriteItemsCache
+      ..clear()
+      ..[rule] = [item];
+
+    final peer = await client();
+    peer.socket.add([
+      ...ascii.encode(_preface),
+      ..._frame(4, 0, 0, []),
+      ...peer.request(1, origin.port, '/redirect', method: 'POST'),
+    ]);
+    expect(await peer.response(1, compressed: false), 'B:/to-b');
+
+    // 重定向响应已终结 stream 1；同一 h2 连接上的新流仍必须走原 origin。
+    peer.socket.add(peer.request(3, origin.port, '/after'));
+    expect(await peer.response(3), '/after|');
+    expect(originConnections, 1);
+    expect(capture.responses, hasLength(2));
+    expect(capture.responses.every((response) => response.streamId != null), isTrue);
   });
 
   test('HAR missing responses do not invent HTTP/1.1 or an observed response', () {

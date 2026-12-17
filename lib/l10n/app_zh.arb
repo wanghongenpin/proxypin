@@ -228,6 +228,10 @@
   "exportCaP12": "导出根证书 (.p12)",
   "importCaP12": "导入根证书 (.p12)",
   "clientCertificate": "客户端证书 (mTLS)",
+  "legacyCaChainAuto": "自动（按客户端匹配）",
+  "legacyCaChainAutoShort": "自动",
+  "legacyCaChainOff": "关闭",
+  "legacyCaChainTitle": "签名链",
   "importClientCert": "导入客户端证书 (.p12)",
   "expires": "有效期至",
   "expired": "已过期",
@@ -290,6 +294,8 @@
   "memoryCleanupSubtitle": "到内存限制自动清理请求，清理后保留最近32条请求",
   "clearConfirm": "清理抓包记录前确认",
   "clearConfirmSubtitle": "开启后，点击清理抓包记录会先弹出确认框",
+  "rememberSearch": "记住上次搜索",
+  "rememberSearchSubtitle": "启动时自动恢复并应用上次搜索条件",
   "unlimited": "无限制",
   "custom": "自定义",
   "externalProxyAuth": "代理认证 (可选)",
@@ -376,6 +382,7 @@
   "sponsorSupport": "支持项目持续开发",
   "sponsorThanks": "感谢支持开源项目，可选择以下任意方式，帮助项目长期发展",
   "sponsorAfdian": "爱发电赞助",
+  "meshPinSubtitle": "跨设备组网与远程桌面，连接你的私有网络",
   "privacy": "隐私",
   "privacyPolicy": "隐私协议",
   "privacyContent": "本项目为开源抓包工具，所有功能均在本地设备上运行；无任何后端服务器，不会收集、存储或上传任何用户信息。抓取的网络数据仅在本地处理，除非您主动使用远程转发功能。所需权限（如网络、存储、相机用于扫码）仅用于实现相应功能。您可在公开的源代码中审计其行为。",
@@ -498,5 +505,9 @@
   "pinnedDragSort": "已固定（拖拽排序）",
   "pinToolsHint": "全部功能（点 + 固定到工具栏）",
   "image": "图片",
-  "filtered": "过滤"
+  "filtered": "过滤",
+  "timeFormat": "时间格式",
+  "timeFormatSubtitle": "请求列表时间显示格式 (12小时 / 24小时)",
+  "timeFormat24": "24小时",
+  "timeFormat12": "12小时"
 }

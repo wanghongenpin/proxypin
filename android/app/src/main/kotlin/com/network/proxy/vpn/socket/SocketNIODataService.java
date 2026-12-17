@@ -8,6 +8,7 @@ import com.network.proxy.vpn.TagKt;
 
 import java.io.IOException;
 import java.nio.channels.ClosedChannelException;
+import java.nio.channels.ClosedSelectorException;
 import java.nio.channels.DatagramChannel;
 import java.nio.channels.SelectableChannel;
 import java.nio.channels.SelectionKey;
@@ -108,7 +109,11 @@ public class SocketNIODataService implements Runnable {
 	 */
 	public void shutdown(){
 		this.shutdown = true;
-		selector.wakeup();
+		try {
+			selector.close(); // 唤醒 select() 并立即释放 epoll FD，不依赖 GC。
+		} catch (IOException e) {
+			Log.w(TAG, "Error closing NIO selector", e);
+		}
 	}
 
 	private void runTask(){
@@ -149,6 +154,8 @@ public class SocketNIODataService implements Runnable {
 					synchronized (connection) { // Sessions are locked during processing (no VPN data races)
 						try {
 							processSelectionKey(key);
+						} catch (ClosedSelectorException e) {
+							break;
 						} catch (IOException e) {
 							synchronized (key) {
 								key.cancel();

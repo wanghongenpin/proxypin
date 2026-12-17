@@ -19,6 +19,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_toastr/flutter_toastr.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/network/http/http.dart';
+import 'package:proxypin/network/http/http_headers.dart';
 import 'package:proxypin/ui/component/search/highlight_text.dart';
 import 'package:proxypin/ui/component/svg_icon.dart';
 import 'package:proxypin/ui/component/utils.dart';
@@ -120,8 +121,8 @@ class _HeadersWidgetState extends State<HeadersWidget> {
         ? const Color(0xFF8F959E)
         : DarkPalette.text3;
     var headerCount = 0;
-    widget.message?.headers
-        .forEach((_, values) => headerCount += values.length);
+    widget.message?.headers.forEach((_, values) => headerCount += values.length);
+    widget.message?.trailers?.forEach((_, values) => headerCount += values.length);
     final labelStyle =
         TextStyle(fontSize: 14, height: 1.5, letterSpacing: 0.3, color: text3);
 
@@ -159,24 +160,42 @@ class _HeadersWidgetState extends State<HeadersWidget> {
         if (!isTextMode)
           ..._buildHeaderRows(context, widget.message)
         else
-          ...buildTextMode(widget.message),
+          ...buildTextMode(context, widget.message),
       ],
     ]);
   }
 
-  List<Widget> buildTextMode(HttpMessage? message) {
-    final text = _buildRawHeaders(message);
-
-    return [
-      Padding(
+  List<Widget> buildTextMode(BuildContext context, HttpMessage? message) {
+    Widget textBlock(String text) {
+      return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: HighlightTextWidget(
             text: text,
             language: 'http',
             searchController: SearchTextController(),
             contextMenuBuilder: contextMenu,
-          )),
+          ));
+    }
+
+    final trailers = message?.trailers;
+    return [
+      textBlock(_buildHeadersText(message?.headers)),
+      if (trailers != null && trailers.entries.isNotEmpty) ...[
+        _buildTrailersLabel(context),
+        textBlock(_buildHeadersText(trailers)),
+      ],
     ];
+  }
+
+  Widget _buildTrailersLabel(BuildContext context) {
+    final text3 = Theme.of(context).brightness == Brightness.light ? const Color(0xFF8F959E) : DarkPalette.text3;
+    return Padding(
+      padding: const EdgeInsets.only(left: 14, right: 14, top: 10, bottom: 4),
+      child: Text(
+        'Trailers',
+        style: TextStyle(fontSize: 12, height: 1.5, color: text3),
+      ),
+    );
   }
 
   /// 设计稿 .kv：130px 灰色头名（12.5px）+ 等宽值（12px），行间 #F2F3F5 细线
@@ -191,48 +210,65 @@ class _HeadersWidgetState extends State<HeadersWidget> {
         color: theme.dividerColor.withValues(alpha: 0.35));
 
     final rows = <Widget>[];
-    message?.headers.forEach((name, values) {
-      for (final v in values) {
-        if (rows.isNotEmpty) {
-          rows.add(divider);
-        }
-        rows.add(Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              SizedBox(
-                  width: 130,
-                  // 长头名（如 Access-Control-Allow-Origin）允许换行，避免溢出遮挡值
-                  child: Text(name,
-                      style:
-                          TextStyle(fontSize: 13, height: 1.5, color: text3))),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SelectableText(
-                  v,
-                  style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 13,
-                      height: 1.5,
-                      color: theme.colorScheme.onSurface),
-                  contextMenuBuilder: contextMenu,
-                  maxLines: 8,
-                  minLines: 1,
+    void appendHeaders(HttpHeaders? headers, {bool showLeadingDivider = true}) {
+      var firstHeader = true;
+      headers?.forEach((name, values) {
+        for (final v in values) {
+          if (rows.isNotEmpty && (!firstHeader || showLeadingDivider)) {
+            rows.add(divider);
+          }
+          firstHeader = false;
+          rows.add(Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(
+                    width: 130,
+                    // 长头名（如 Access-Control-Allow-Origin）允许换行，避免溢出遮挡值
+                    child: Text(name,
+                        style: TextStyle(fontSize: 13, height: 1.5, color: text3))),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SelectableText(
+                    v,
+                    style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 13,
+                        height: 1.5,
+                        color: theme.colorScheme.onSurface),
+                    contextMenuBuilder: contextMenu,
+                    maxLines: 8,
+                    minLines: 1,
+                  ),
                 ),
-              ),
-            ])));
-      }
-    });
+              ])));
+        }
+      });
+    }
+
+    appendHeaders(message?.headers);
+    final trailers = message?.trailers;
+    if (trailers != null && trailers.entries.isNotEmpty) {
+      if (rows.isNotEmpty) rows.add(divider);
+      rows.add(_buildTrailersLabel(context));
+      appendHeaders(trailers, showLeadingDivider: false);
+    }
     return rows;
   }
 
-  String _buildRawHeaders(HttpMessage? message) {
-    if (message == null) return '';
+  String _buildHeadersText(HttpHeaders? headers) {
     final buffer = StringBuffer();
-    message.headers.forEach((name, values) {
+    headers?.forEach((name, values) {
       for (final v in values) {
         buffer.writeln('$name: $v');
       }
     });
     return buffer.toString().trimRight();
+  }
+
+  String _buildRawHeaders(HttpMessage? message) {
+    if (message == null) return '';
+    final headers = _buildHeadersText(message.headers);
+    if (message.trailers?.entries.isNotEmpty != true) return headers;
+    return '$headers\n\n${_buildHeadersText(message.trailers)}';
   }
 }
