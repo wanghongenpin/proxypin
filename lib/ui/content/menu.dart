@@ -7,6 +7,7 @@ import 'package:flutter_toastr/flutter_toastr.dart';
 import 'package:proxypin/network/bin/server.dart';
 import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/storage/favorites.dart';
+import 'package:proxypin/storage/traffic_db.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/utils/curl.dart';
 import 'package:proxypin/utils/platform.dart';
@@ -177,6 +178,18 @@ class DetailMenuWidget extends StatelessWidget {
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    if (request?.response != null)
+                                      ListTile(
+                                        visualDensity: const VisualDensity(vertical: -3),
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                                        title: const Text('Copy Raw Response'),
+                                        onTap: () async {
+                                          final raw = await copyRawResponse(request!.response!);
+                                          Clipboard.setData(ClipboardData(text: raw));
+                                          if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                                          if (context.mounted) FlutterToastr.show(localizations.copied, context);
+                                        },
+                                      ),
                                     ListTile(
                                       visualDensity: const VisualDensity(vertical: -3),
                                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
@@ -318,6 +331,9 @@ class DetailMenuWidget extends StatelessWidget {
               PopupMenuItem(
                   child: Text(localizations.requestEdit),
                   onTap: () {
+                    if (request != null) {
+                      TrafficDb.instance.pinCompose(request!);
+                    }
                     WidgetsBinding.instance.addPostFrameCallback((_) {
                       Navigator.of(context).push(MaterialPageRoute(
                           builder: (context) =>

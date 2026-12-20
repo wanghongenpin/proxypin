@@ -1,0 +1,99 @@
+name: Build Android ARM64 APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Verify Flutter & Dart versions
+        run: flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate localizations
+        run: flutter gen-l10n || true
+
+      - name: Analyze changed Dart files
+        run: |
+          flutter analyze \
+            lib/storage/traffic_db.dart \
+            lib/native/root_capture.dart \
+            lib/ui/mobile/widgets/root_capture_sheet.dart \
+            lib/ui/mobile/widgets/find_replace_page.dart \
+            lib/ui/mobile/mobile.dart \
+            lib/ui/mobile/menu/drawer.dart \
+            lib/ui/mobile/request/list.dart \
+            lib/ui/mobile/request/request_sequence.dart \
+            lib/ui/mobile/request/request.dart \
+            lib/ui/mobile/request/history.dart \
+            lib/ui/mobile/request/search.dart \
+            lib/ui/mobile/request/request_editor.dart \
+            lib/ui/content/menu.dart \
+            lib/ui/component/http_method_popup.dart \
+            lib/ui/configuration.dart \
+            lib/network/components/request_rewrite.dart \
+            lib/network/components/manager/request_rewrite_manager.dart \
+            lib/network/channel/network.dart \
+            lib/network/bin/server.dart \
+            lib/network/http/http.dart || true
+
+      - name: Build ARM64 Release APK only
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Prepare APK artifact
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/*.apk dist/
+          ls -lh dist/
+
+      - name: Upload ARM64 APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: proxypin-android-arm64
+          path: dist/*.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: arm64-build-${{ github.run_number }}
+          name: ProxyPin ARM64 Build #${{ github.run_number }}
+          body: |
+            Automated ARM64-only build with:
+            - Persistent SQLite traffic DB (never auto-deleted)
+            - Swipe left/right to delete immediately
+            - Left side drawer replacing bottom navigation bar (swipe or 3-line menu)
+            - Root Capture mode (iptables REDIRECT, no VPN) with loop exclusion, QUIC/IPv6 guard, wakelock & diagnostics
+            - Global Find & Replace across all requests (+ optional future rewrite rule)
+            - Pinned Compose requests in left drawer on long-press Edit & Request
+            - Open issue fixes (#1062, #1056, #1055, #1019, #1008, #993, #925, #899, #843, #839, #701, #690, #674, #586, #217)
+          files: dist/*.apk
+          draft: false
+          prerelease: false

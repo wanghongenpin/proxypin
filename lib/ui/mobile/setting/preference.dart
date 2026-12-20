@@ -125,19 +125,6 @@ class _PreferenceState extends State<Preference> {
             ),
             Divider(height: 0, thickness: 0.3, color: dividerColor),
             ListTile(
-              title: Text(localizations.bottomNavigation),
-              subtitle: Text(localizations.bottomNavigationSubtitle, style: const TextStyle(fontSize: 12)),
-              trailing: SwitchWidget(
-                value: appConfiguration.bottomNavigation,
-                scale: 0.8,
-                onChanged: (value) {
-                  appConfiguration.bottomNavigation = value;
-                  appConfiguration.flushConfig();
-                },
-              ),
-            ),
-            Divider(height: 0, thickness: 0.3, color: dividerColor),
-            ListTile(
               title: Text(localizations.clearConfirm),
               subtitle: Text(localizations.clearConfirmSubtitle, style: const TextStyle(fontSize: 12)),
               trailing: SwitchWidget(

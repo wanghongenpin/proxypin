@@ -36,6 +36,8 @@ import 'package:proxypin/ui/component/search/finder.dart';
 import 'package:proxypin/ui/component/state_component.dart';
 import 'package:proxypin/ui/configuration.dart';
 import 'package:proxypin/ui/content/body.dart';
+import 'package:proxypin/storage/traffic_db.dart';
+import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/utils/curl.dart';
 import 'package:proxypin/utils/highlight_languages.dart';
 import 'package:proxypin/utils/form_url.dart';
@@ -194,6 +196,26 @@ class RequestEditorState extends State<MobileRequestEditor> with SingleTickerPro
                 onPressed: () => Navigator.pop(context),
                 child: Text(localizations.cancel, style: Theme.of(context).textTheme.bodyMedium)),
             actions: [
+              if (widget.source == RequestEditorSource.editor) ...[
+                IconButton(
+                  tooltip: 'Pin to Compose',
+                  icon: const Icon(Icons.push_pin_outlined, size: 20),
+                  onPressed: _pinCurrentToCompose,
+                ),
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert, size: 20),
+                  onSelected: (val) {
+                    if (val == 'reset') _resetToOriginal();
+                    if (val == 'raw') _copyCurrentRaw();
+                    if (val == 'curl') _copyCurrentCurl();
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'reset', child: Text('Reset to Original')),
+                    PopupMenuItem(value: 'raw', child: Text('Copy Modified Raw')),
+                    PopupMenuItem(value: 'curl', child: Text('Copy Modified cURL')),
+                  ],
+                ),
+              ],
               TextButton.icon(
                   icon: Icon(icon),
                   label: Text(buttonText),
@@ -242,6 +264,61 @@ class RequestEditorState extends State<MobileRequestEditor> with SingleTickerPro
                     }),
               ],
             )));
+  }
+
+  HttpRequest _buildCurrentRequest() {
+    var currentState = requestLineKey.currentState!;
+    var bodyBytes = requestKey.currentState?.getBodyBytes();
+    var headers = requestKey.currentState?.getHeaders();
+    String url = _renderEnv(currentState.requestUrl.text);
+    _renderHeadersInPlace(headers);
+    HttpRequest req = HttpRequest(currentState.requestMethod, Uri.parse(url).toString(),
+        protocolVersion: request?.protocolVersion ?? 'HTTP/1.1');
+    if (request != null) req.requestId = request!.requestId;
+    req.headers.addAll(headers);
+    req.body = bodyBytes;
+    return req;
+  }
+
+  void _resetToOriginal() {
+    final orig = widget.request;
+    if (orig == null) return;
+    setState(() {
+      request = orig;
+      requestKey.currentState?.change(orig);
+      requestLineKey.currentState?.change(orig.requestUrl, orig.method);
+    });
+    FlutterToastr.show('Reset to original request', context);
+  }
+
+  void _copyCurrentRaw() {
+    try {
+      final req = _buildCurrentRequest();
+      Clipboard.setData(ClipboardData(text: copyRawRequest(req)));
+      FlutterToastr.show(localizations.copied, context);
+    } catch (e) {
+      FlutterToastr.show('${localizations.fail} $e', context);
+    }
+  }
+
+  void _copyCurrentCurl() {
+    try {
+      final req = _buildCurrentRequest();
+      Clipboard.setData(ClipboardData(text: curlRequest(req)));
+      FlutterToastr.show(localizations.copied, context);
+    } catch (e) {
+      FlutterToastr.show('${localizations.fail} $e', context);
+    }
+  }
+
+  Future<void> _pinCurrentToCompose() async {
+    try {
+      final req = _buildCurrentRequest();
+      await TrafficDb.instance.pinCompose(req);
+      if (mounted) FlutterToastr.show('Pinned to Compose', context);
+    } catch (e) {
+      if (mounted) FlutterToastr.show('${localizations.fail} $e', context);
+    }
   }
 
   ///发送请求
@@ -410,6 +487,8 @@ class _HttpState extends State<_HttpWidget> with SingleTickerProviderStateMixin,
   /// 当前编辑器使用的语言；初始化时按 Content-Type 推导
   _BodyLanguage _bodyLanguage = _BodyLanguage.none;
   bool _bodyWrap = true;
+  bool _usePlainEditor = false;
+  final TextEditingController _plainBodyCtrl = TextEditingController();
 
   AppLocalizations get localizations => AppLocalizations.of(context)!;
 
@@ -456,6 +535,7 @@ class _HttpState extends State<_HttpWidget> with SingleTickerProviderStateMixin,
   @override
   void dispose() {
     body?.dispose();
+    _plainBodyCtrl.dispose();
     _innerTab?.dispose();
     super.dispose();
   }
@@ -627,7 +707,23 @@ class _HttpState extends State<_HttpWidget> with SingleTickerProviderStateMixin,
               )
             : Container(
                 decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor)),
-                child: CodeForge(
+                child: _usePlainEditor
+                    ? TextField(
+                        controller: _plainBodyCtrl,
+                        expands: true,
+                        maxLines: null,
+                        minLines: null,
+                        textAlignVertical: TextAlignVertical.top,
+                        style: const TextStyle(fontSize: 13, fontFamily: 'monospace'),
+                        decoration: const InputDecoration(
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.all(8),
+                        ),
+                        onChanged: (v) {
+                          if (body != null && body!.text != v) body!.text = v;
+                        },
+                      )
+                    : CodeForge(
                   // CodeForge 把 language 当作 late final 在 initState 里固定，
                   // 切换数据类型/换行后必须靠新的 key 重建组件才能生效；
                   // controller 由本 State 持有，重建不会丢文本。
@@ -718,6 +814,20 @@ class _HttpState extends State<_HttpWidget> with SingleTickerProviderStateMixin,
           // 其他文本类型：换行/美化/复制
           if (!textToolsDisabled) ...[
             const Spacer(),
+            IconButton(
+              tooltip: _usePlainEditor ? 'Code Editor' : 'Plain Text Editor',
+              iconSize: 18,
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.notes, color: _usePlainEditor ? color : null),
+              onPressed: () {
+                setState(() {
+                  _usePlainEditor = !_usePlainEditor;
+                  if (_usePlainEditor) {
+                    _plainBodyCtrl.text = body?.text ?? '';
+                  }
+                });
+              },
+            ),
             IconButton(
               tooltip: localizations.wordWrap,
               iconSize: 18,

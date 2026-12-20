@@ -81,23 +81,76 @@ class MobileSearchState extends TrafficSearchState<MobileSearch> {
     applySearch(searchModel..keyword = '');
   }
 
+  @override
+  void submitSearch() {
+    final kw = keywordController.text.trim();
+    if (kw.isNotEmpty) {
+      widget.config?.addSearchHistory(kw);
+    }
+    super.submitSearch();
+  }
+
   void showSearch() {
+    final history = List<String>.from(widget.config?.searchHistory ?? const []);
     showModalBottomSheet(
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(10))),
         isScrollControlled: true,
-        // 挂到根 Navigator：弹层盖住底导航（嵌套 Navigator 下弹框会被底导航截断）
         useRootNavigator: true,
         context: context,
-        builder: (context) {
+        builder: (sheetContext) {
           return Padding(
-              padding: MediaQuery.of(context).viewInsets,
-              child: Container(
-                  constraints: BoxConstraints(minHeight: 450,maxHeight:  480),
-                  child: SearchConditions(
-                    padding: const EdgeInsets.only(left: 15, right: 15, top: 10),
-                    searchModel: searchModel,
-                    onSearch: applySearch,
-                  )));
+              padding: MediaQuery.of(sheetContext).viewInsets,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (history.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(15, 10, 15, 0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Text('Recent Searches', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                                const Spacer(),
+                                TextButton(
+                                  onPressed: () {
+                                    widget.config?.clearSearchHistory();
+                                    Navigator.pop(sheetContext);
+                                  },
+                                  child: const Text('Clear', style: TextStyle(fontSize: 11)),
+                                ),
+                              ],
+                            ),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: history
+                                  .map((kw) => ActionChip(
+                                        label: Text(kw, style: const TextStyle(fontSize: 11)),
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () {
+                                          Navigator.pop(sheetContext);
+                                          applySearch(searchModel..keyword = kw);
+                                        },
+                                      ))
+                                  .toList(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    Container(
+                        constraints: const BoxConstraints(minHeight: 420, maxHeight: 480),
+                        child: SearchConditions(
+                          padding: const EdgeInsets.only(left: 15, right: 15, top: 10),
+                          searchModel: searchModel,
+                          onSearch: applySearch,
+                        )),
+                  ],
+                ),
+              ));
         });
   }
 }

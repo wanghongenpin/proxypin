@@ -196,15 +196,22 @@ class RequestRewriteManager {
   }
 
   RequestRewriteRule? getRewriteRule(String? url, List<RuleType> types, {HttpMethod? method}) {
+    final matched = getRewriteRules(url, types, method: method);
+    return matched.isEmpty ? null : matched.first;
+  }
+
+  /// Return ALL matching rewrite rules in configured order (issue #1056).
+  List<RequestRewriteRule> getRewriteRules(String? url, List<RuleType> types, {HttpMethod? method}) {
     if (url == null || !enabled) {
-      return null;
+      return const [];
     }
+    final matched = <RequestRewriteRule>[];
     for (var rule in rules) {
       if (rule.match(url, method: method) && types.contains(rule.type)) {
-        return rule;
+        matched.add(rule);
       }
     }
-    return null;
+    return matched;
   }
 
   /// 获取重写规则

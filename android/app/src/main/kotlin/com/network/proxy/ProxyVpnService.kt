@@ -15,8 +15,10 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.ProxyInfo
 import android.net.VpnService
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
@@ -49,6 +51,7 @@ class ProxyVpnService : VpnService(), ProtectSocket {
     private var vpnThread: ProxyVpnThread? = null
     private var vpnConfig: VpnConfig? = null
     private var currentVirtualHost: Long? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -195,7 +198,13 @@ class ProxyVpnService : VpnService(), ProtectSocket {
         // 先更新状态，等待生命周期锁的迟到回调随后会直接返回。
         isRunning = false
         unregisterNetworkCallback()
+        try {
+            ConnectionManager.instance.closeAll()
+        } catch (e: Exception) {
+            Log.w("ProxyVpnService", "Failed to close connections on disconnect", e)
+        }
         stopTunnelLocked()
+        releaseWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
         vpnConfig = null
     }
@@ -254,6 +263,7 @@ class ProxyVpnService : VpnService(), ProtectSocket {
 
             ProtectSocketHolder.setProtectSocket(this)
             showServiceNotification()
+            acquireWakeLock()
             if (!startTunnelLocked(config, virtualHost)) {
                 disconnectLocked()
                 showVpnAlert()
@@ -601,8 +611,14 @@ class ProxyVpnService : VpnService(), ProtectSocket {
                 .setOngoing(true)
                 .build()
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) {
+            Log.w("ProxyVpnService", "startForeground failed", e)
         }
     }
 
@@ -740,6 +756,29 @@ class ProxyVpnService : VpnService(), ProtectSocket {
      * @param ip IP 地址字符串
      * @return 是否是有效的 IPv4 地址
      */
+    private fun acquireWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) return
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ProxyPin::VpnWakeLock").apply {
+                setReferenceCounted(false)
+                acquire(24 * 60 * 60 * 1000L)
+            }
+        } catch (e: Exception) {
+            Log.w("ProxyVpnService", "Failed to acquire wake lock", e)
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            wakeLock?.let { if (it.isHeld) it.release() }
+        } catch (e: Exception) {
+            Log.w("ProxyVpnService", "Failed to release wake lock", e)
+        } finally {
+            wakeLock = null
+        }
+    }
+
     private fun isValidIpAddress(ip: String): Boolean {
         return ip.matches(Regex("\\d+\\.\\d+\\.\\d+\\.\\d+"))
     }

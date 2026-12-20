@@ -150,6 +150,11 @@ class ProxyServer {
     return server;
   }
 
+  /// Close active external client sockets when VPN/Root capture stops (#1008, #993, #674).
+  void closeNonLoopbackConnections() {
+    server?.closeNonLoopbackConnections();
+  }
+
   /// 停止代理服务
   Future<Server?> stop() => _serialize(_stop);
 

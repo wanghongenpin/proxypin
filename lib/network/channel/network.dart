@@ -146,6 +146,23 @@ class Server extends Network {
     });
   }
 
+  /// Close all active non-loopback client sockets when capture stops (#1008, #993, #674)
+  /// while preserving local Request Editor / Repeat calls over 127.0.0.1.
+  void closeNonLoopbackConnections() {
+    for (var channel in List<Channel>.of(_connections)) {
+      if (channel.isClosed) continue;
+      try {
+        final host = channel.remoteSocketAddress.host;
+        if (host != '127.0.0.1' && host != '::1' && host != 'localhost') {
+          channel.close();
+        }
+      } catch (e) {
+        logger.w('Error closing non-loopback socket: $e');
+      }
+    }
+    cleanupConnections();
+  }
+
   @override
   Future<void> onEvent(Uint8List data, ChannelContext channelContext, Channel channel) async {
     //手机扫码转发远程地址
@@ -242,7 +259,12 @@ class Server extends Network {
           }
         }
 
-        hostAndPort = HostAndPort.host(domain!, port, scheme: HostAndPort.httpsScheme);
+        if (domain == null || domain.isEmpty) {
+          logger.w('[${channelContext.clientChannel?.id}] Transparent TLS without SNI or remote host, closing');
+          channel.close();
+          return;
+        }
+        hostAndPort = HostAndPort.host(domain, port, scheme: HostAndPort.httpsScheme);
       }
 
       hostAndPort.scheme = HostAndPort.httpsScheme;

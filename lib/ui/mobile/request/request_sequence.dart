@@ -152,16 +152,22 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
     selectionController.prune(view.map((request) => request.requestId));
   }
 
-  ///过滤
+  ///过滤 (preserves original chronological order, issue #843)
   void search(SearchModel searchModel) {
     this.searchModel = searchModel;
+    final source = sortDesc ? widget.container.source.reversed : widget.container.source;
     if (searchModel.isEmpty) {
-      view = Queue.of(widget.container.source.reversed);
+      view = Queue.of(source);
     } else {
-      view = Queue.of(widget.container.where((it) => searchModel.filter(it, it.response)).toList().reversed);
+      view = Queue.of(source.where((it) => searchModel.filter(it, it.response)));
     }
     selectionController.prune(view.map((request) => request.requestId));
     changeState();
+  }
+
+  void refreshAll() {
+    if (!mounted) return;
+    setState(() {});
   }
 
   Iterable<HttpRequest> currentView() {
@@ -250,10 +256,15 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
                       }
                       final request = view.elementAt(index);
                       final requestId = request.requestId;
+                      // Keep original sequence index even when search filter is active (#843)
+                      final origIdx = searchModel?.isNotEmpty == true
+                          ? widget.container.source.indexOf(request)
+                          : -1;
+                      final displayIndex = origIdx >= 0 ? origIdx + 1 : (sortDesc ? view.length - index : index + 1);
 
-                      return RequestRow(
-                          key: ValueKey(requestId),
-                          index: sortDesc ? view.length - index : index,
+                      final row = RequestRow(
+                          key: ValueKey('row_$requestId'),
+                          index: displayIndex,
                           request: request,
                           proxyServer: widget.proxyServer,
                           displayDomain: widget.displayDomain,
@@ -272,6 +283,33 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
                             selectionController.remove(item.requestId);
                             widget.onRemove?.call([item]);
                           });
+
+                      // Swipe left or right to delete immediately
+                      return Dismissible(
+                        key: ValueKey('dismiss_$requestId'),
+                        direction: DismissDirection.horizontal,
+                        background: Container(
+                          color: Colors.red.shade600,
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: const Icon(Icons.delete, color: Colors.white),
+                        ),
+                        secondaryBackground: Container(
+                          color: Colors.red.shade600,
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: const Icon(Icons.delete, color: Colors.white),
+                        ),
+                        onDismissed: (_) {
+                          setState(() {
+                            view.remove(request);
+                            responseCallbacks.remove(requestId);
+                          });
+                          selectionController.remove(requestId);
+                          widget.onRemove?.call([request]);
+                        },
+                        child: row,
+                      );
                     })))
       ]);
     });

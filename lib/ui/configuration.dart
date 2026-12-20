@@ -109,8 +109,27 @@ class AppConfiguration {
   /// Headers展示模式: table(逐行) / text(原始文本)
   String headerViewMode = "table";
 
-  /// 底部导航栏
-  bool bottomNavigation = true;
+  /// 底部导航栏 (disabled: left side drawer is always used)
+  bool bottomNavigation = false;
+
+  /// Recent search keywords (issue #217)
+  List<String> searchHistory = [];
+
+  void addSearchHistory(String keyword) {
+    final trimmed = keyword.trim();
+    if (trimmed.isEmpty) return;
+    searchHistory.remove(trimmed);
+    searchHistory.insert(0, trimmed);
+    if (searchHistory.length > 20) {
+      searchHistory = searchHistory.sublist(0, 20);
+    }
+    flushConfig();
+  }
+
+  void clearSearchHistory() {
+    searchHistory.clear();
+    flushConfig();
+  }
 
   /// 内存清理
   int? memoryCleanupThreshold;
@@ -300,8 +319,11 @@ class AppConfiguration {
       pipEnabled.value = config['pipEnabled'] ?? true;
       pipIcon.value = config['pipIcon'] ?? false;
       headerViewMode = config['headerViewMode'] ?? "table";
-      bottomNavigation = config['bottomNavigation'] ?? true;
-      memoryCleanupThreshold = config['memoryCleanupThreshold'];
+      bottomNavigation = false;
+      if (config['searchHistory'] is List) {
+        searchHistory = (config['searchHistory'] as List).map((e) => e.toString()).where((e) => e.trim().isNotEmpty).toList();
+      }
+      memoryCleanupThreshold = null;
       autoReadEnabled = config['autoReadEnabled'] ?? true;
       clearConfirm = config['clearConfirm'] ?? false;
       _use12HourFormat = config['use12HourFormat'] ?? false;
@@ -376,6 +398,7 @@ class AppConfiguration {
       "autoReadEnabled": autoReadEnabled,
       "clearConfirm": clearConfirm,
       'rememberSearch': rememberSearch,
+      if (searchHistory.isNotEmpty) 'searchHistory': searchHistory,
       "use12HourFormat": _use12HourFormat,
       if (memoryCleanupThreshold != null) 'memoryCleanupThreshold': memoryCleanupThreshold,
       if (Platforms.isMobile()) 'pipEnabled': pipEnabled.value,

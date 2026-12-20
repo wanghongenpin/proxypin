@@ -133,74 +133,50 @@ class RequestRewriteInterceptor extends Interceptor {
     return redirectUrl;
   }
 
-  /// 重写请求
+  /// 重写请求 (applies all matching rules sequentially, issue #1056)
   Future<void> requestRewrite(String url, HttpRequest request) async {
     var manager = await RequestRewriteManager.instance;
-    var rewriteRule =
-        manager.getRewriteRule(url, [RuleType.requestReplace, RuleType.requestUpdate], method: request.method);
+    var matchedRules =
+        manager.getRewriteRules(url, [RuleType.requestReplace, RuleType.requestUpdate], method: request.method);
 
-    if (rewriteRule?.type == RuleType.requestReplace) {
-      var rewriteItems = await manager.getRewriteItems(rewriteRule!);
-      if (rewriteItems == null) {
-        return;
-      }
+    for (var rewriteRule in matchedRules) {
+      var rewriteItems = await manager.getRewriteItems(rewriteRule);
+      if (rewriteItems == null) continue;
       for (var item in rewriteItems) {
-        if (item.enabled) {
+        if (!item.enabled) continue;
+        if (rewriteRule.type == RuleType.requestReplace) {
           await _replaceRequest(request, _renderItem(item));
-        }
-      }
-    }
-
-    if (rewriteRule?.type == RuleType.requestUpdate) {
-      var rewriteItems = await manager.getRewriteItems(rewriteRule!);
-      if (rewriteItems == null) {
-        return;
-      }
-      for (var item in rewriteItems) {
-        if (item.enabled) {
+        } else if (rewriteRule.type == RuleType.requestUpdate) {
           await _updateRequest(request, _renderItem(item));
         }
       }
     }
   }
 
-  /// 重写响应
+  /// 重写响应 (applies all matching rules sequentially, issue #1056)
   Future<bool> responseRewrite(String? url, HttpResponse response, {HttpMethod? method}) async {
     var manager = await RequestRewriteManager.instance;
 
-    var rewriteRule = manager.getRewriteRule(url, [RuleType.responseReplace, RuleType.responseUpdate], method: method);
-    if (rewriteRule == null) {
+    var matchedRules = manager.getRewriteRules(url, [RuleType.responseReplace, RuleType.responseUpdate], method: method);
+    if (matchedRules.isEmpty) {
       return false;
     }
 
-    if (rewriteRule.type == RuleType.responseReplace) {
+    bool applied = false;
+    for (var rewriteRule in matchedRules) {
       var rewriteItems = await manager.getRewriteItems(rewriteRule);
-      if (rewriteItems == null) {
-        return false;
-      }
+      if (rewriteItems == null) continue;
+      applied = true;
       for (var item in rewriteItems) {
-        if (item.enabled) {
+        if (!item.enabled) continue;
+        if (rewriteRule.type == RuleType.responseReplace) {
           await _replaceResponse(response, _renderItem(item));
-        }
-      }
-      return true;
-    }
-
-    if (rewriteRule.type == RuleType.responseUpdate) {
-      var rewriteItems = await manager.getRewriteItems(rewriteRule);
-      if (rewriteItems == null) {
-        return false;
-      }
-
-      for (var item in rewriteItems) {
-        if (item.enabled) {
+        } else if (rewriteRule.type == RuleType.responseUpdate) {
           await _updateMessage(response, _renderItem(item));
         }
       }
-      return true;
     }
-
-    return false;
+    return applied;
   }
 
   Future<void> _updateRequest(HttpRequest request, RewriteItem item) async {
@@ -261,11 +237,24 @@ class RequestRewriteInterceptor extends Interceptor {
   //修改消息
   Future<void> _updateMessage(HttpMessage message, RewriteItem item) async {
     if (item.type == RewriteType.updateBody && message.body != null) {
+      // Skip regex rewrite on very large bodies (> 5MB) to prevent OOM / UI freeze (#674, #701)
+      if (message.body!.length > 5 * 1024 * 1024) {
+        logger.w('Skip updateBody rewrite on large body (${message.body!.length} bytes)');
+        return;
+      }
+      final replacement = item.value ?? '';
       String body = (await message.decodeBodyString()).replaceAllMapped(_toRegExp(item.key!, useRegex: item.useRegex), (match) {
-        if (match.groupCount > 0 && item.value?.contains("\$1") == true) {
-          return item.value!.replaceAll("\$1", match.group(1)!);
+        if (item.useRegex && match.groupCount > 0 && replacement.contains(r'$')) {
+          // Support all regex capture groups $0..$9+ safely (issue #925)
+          return replacement.replaceAllMapped(RegExp(r'\$(\d+)'), (g) {
+            final idx = int.tryParse(g.group(1)!);
+            if (idx != null && idx <= match.groupCount) {
+              return match.group(idx) ?? '';
+            }
+            return g.group(0)!;
+          });
         }
-        return item.value ?? '';
+        return replacement;
       });
 
       message.body = message.charset == 'utf-8' || message.charset == 'utf8' ? utf8.encode(body) : body.codeUnits;

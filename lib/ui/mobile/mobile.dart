@@ -23,6 +23,7 @@ import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:flutter_toastr/flutter_toastr.dart';
 import 'package:proxypin/native/app_lifecycle.dart';
 import 'package:proxypin/native/pip.dart';
+import 'package:proxypin/native/root_capture.dart';
 import 'package:proxypin/native/vpn.dart';
 import 'package:proxypin/network/bin/configuration.dart';
 import 'package:proxypin/network/bin/listener.dart';
@@ -34,6 +35,7 @@ import 'package:proxypin/network/http/websocket.dart';
 import 'package:proxypin/network/http/http_client.dart';
 import 'package:proxypin/mcp/mcp_service.dart';
 import 'package:proxypin/storage/histories.dart';
+import 'package:proxypin/storage/traffic_db.dart';
 import 'package:proxypin/ui/component/memory_cleanup.dart';
 import 'package:proxypin/ui/component/multi_select_controller.dart';
 import 'package:proxypin/ui/component/svg_icon.dart';
@@ -50,6 +52,7 @@ import 'package:proxypin/ui/mobile/request/list.dart';
 import 'package:proxypin/ui/mobile/request/search.dart';
 import 'package:proxypin/ui/mobile/widgets/pip.dart';
 import 'package:proxypin/ui/mobile/widgets/remote_device.dart';
+import 'package:proxypin/ui/mobile/widgets/root_capture_sheet.dart';
 import 'package:proxypin/utils/ip.dart';
 import 'package:proxypin/utils/lang.dart';
 import 'package:proxypin/utils/listenable_list.dart';
@@ -98,21 +101,38 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
 
   AppLocalizations get localizations => AppLocalizations.of(context)!;
 
+  bool _isCaptureOrLocalRequest(Channel channel) {
+    if (Vpn.isVpnStarted || RootCapture.isActive.value) return true;
+    try {
+      final host = channel.remoteSocketAddress.host;
+      return host == '127.0.0.1' || host == '::1' || host == 'localhost';
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   void onRequest(Channel channel, HttpRequest request) {
-    MobileApp.requestStateKey.currentState!.add(channel, request);
+    // Ignore stray external traffic after proxy capture is stopped (#1008, #993, #674)
+    if (!_isCaptureOrLocalRequest(channel)) {
+      return;
+    }
+    MobileApp.requestStateKey.currentState?.add(channel, request);
     PictureInPicture.addData(request.requestUrl);
-
-    //监控内存 到达阈值清理
-    MemoryCleanupMonitor.onMonitor(onCleanup: () {
-      MobileApp.requestStateKey.currentState?.cleanupEarlyData(32);
-    });
+    // Persist permanently in SQLite DB (never auto-deleted)
+    unawaited(TrafficDb.instance.upsertRequest(request));
   }
 
   @override
   void onResponse(ChannelContext channelContext, HttpResponse response) {
-    MobileApp.requestStateKey.currentState!.addResponse(channelContext, response);
+    final clientChannel = channelContext.clientChannel;
+    if (clientChannel != null && !_isCaptureOrLocalRequest(clientChannel)) {
+      return;
+    }
+    MobileApp.requestStateKey.currentState?.addResponse(channelContext, response);
     NetworkTabController.current?.updateResponse(response);
+    // Persist response permanently in SQLite DB
+    unawaited(TrafficDb.instance.updateResponse(response));
   }
 
   @override
@@ -131,6 +151,15 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
     proxyServer = ProxyServer(widget.configuration);
     proxyServer.addListener(this);
     proxyServer.start();
+    // Initialize persistent SQLite traffic DB & load saved traffic + pinned Compose items
+    unawaited(_restoreTrafficFromDb());
+    if (Platform.isAndroid) {
+      unawaited(RootCapture.isRunning().then((running) {
+        if (running) {
+          SocketLaunch.startStatus.value = ValueWrap.of(true);
+        }
+      }));
+    }
     // 启动历史记录任务（单例；原由 ConfigPage 触发，配置页移除后在这里保证初始化）
     HistoryTask.ensureInstance(widget.configuration, MobileApp.container);
     _remoteHistorySubscription = HistoryStorage.onRemoteImported.listen((item) => _openHistoryPage(item));
@@ -183,6 +212,17 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
     super.dispose();
   }
 
+  Future<void> _restoreTrafficFromDb() async {
+    await TrafficDb.instance.init();
+    final saved = await TrafficDb.instance.loadAllRequests();
+    if (!mounted || saved.isEmpty) return;
+    final existingIds = MobileApp.container.source.map((e) => e.requestId).toSet();
+    final toInsert = saved.where((e) => !existingIds.contains(e.requestId)).toList();
+    if (toInsert.isEmpty) return;
+    MobileApp.container.source.insertAll(0, toInsert);
+    MobileApp.requestStateKey.currentState?.reloadFromContainer();
+  }
+
   void toRequestsView(HistoryItem item, HistoryStorage storage) {}
 
   void _openHistoryPage(HistoryItem item) {
@@ -230,7 +270,9 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
           child: SettingPage(proxyServer: proxyServer, appConfiguration: widget.appConfiguration)),
     ];
 
-    if (!widget.appConfiguration.bottomNavigation) _selectIndex.value = 0;
+    // Bottom navigation bar removed; left side drawer is always enabled.
+    widget.appConfiguration.bottomNavigation = false;
+    _selectIndex.value = 0;
 
     return PopScope(
         canPop: false,
@@ -265,39 +307,7 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
               return Scaffold(
                   body: IndexedStack(index: index, children: navigationView),
                   // 实心底导航（放弃毛玻璃：真机上模糊效果不明显，且 extendBody 会引入一系列页尾遮挡问题）
-                  bottomNavigationBar: widget.appConfiguration.bottomNavigation
-                      ? Container(
-                          decoration: BoxDecoration(
-                              color: theme.colorScheme.surface,
-                              border: Border(
-                                  top: BorderSide(color: theme.dividerColor.withValues(alpha: 0.6), width: 0.5))),
-                          child: SafeArea(
-                              top: false,
-                              child: Theme(
-                                data: theme.copyWith(splashColor: Colors.transparent),
-                                child: BottomNavigationBar(
-                                  type: BottomNavigationBarType.fixed,
-                                  backgroundColor: Colors.transparent,
-                                  iconSize: 20,
-                                  // 设计稿 .p-bn：图标 19 + 9px 文字标签
-                                  showSelectedLabels: true,
-                                  showUnselectedLabels: true,
-                                  selectedFontSize: 10,
-                                  unselectedFontSize: 10,
-                                  elevation: 0,
-                                  items: [
-                                    // 设计稿线条 SVG 图标：list / wrench / sliders / gear（工具箱第 2、配置第 3）
-                                    // 与桌面 rail 首项同款标签（设计稿底导航「请求」）
-                                    _navItem(context, 'list', localizations.navRequests, index == 0),
-                                    _navItem(context, 'wrench', localizations.toolbox, index == 1),
-                                    _navItem(context, 'sliders', localizations.config, index == 2),
-                                    _navItem(context, 'gear', localizations.setting, index == 3),
-                                  ],
-                                  currentIndex: _selectIndex.value,
-                                  onTap: (index) => _selectIndex.value = index,
-                                ),
-                              )))
-                      : null);
+                  bottomNavigationBar: null);
             }));
   }
 
@@ -457,9 +467,9 @@ class RequestPageState extends State<RequestPage> {
     return Stack(children: [
       Scaffold(
         appBar: _MobileAppBar(widget.appConfiguration, proxyServer, remoteDevice: remoteDevice),
-        drawer: widget.appConfiguration.bottomNavigation
-            ? null
-            : DrawerWidget(proxyServer: proxyServer, container: MobileApp.container),
+        drawerEnableOpenDragGesture: true,
+        drawerEdgeDragWidth: 40,
+        drawer: DrawerWidget(proxyServer: proxyServer, container: MobileApp.container),
         body: ValueListenableBuilder(
             valueListenable: remoteDevice,
             builder: (context, value, _) {
@@ -513,7 +523,13 @@ class RequestPageState extends State<RequestPage> {
 
                 Vpn.startVpn(host, port, proxyServer.configuration, ipProxy: remoteDevice.value.ipProxy);
               },
-              onStop: () => Vpn.stopVpn()),
+              onStop: () async {
+                if (RootCapture.isActive.value) {
+                  await RootCapture.stop();
+                }
+                Vpn.stopVpn();
+                proxyServer.closeNonLoopbackConnections();
+              }),
             ),
           );
         });
@@ -600,11 +616,14 @@ class _MobileAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     AppLocalizations localizations = AppLocalizations.of(context)!;
-    var bottomNavigation = appConfiguration.bottomNavigation;
-
     return AppBar(
-        leading: bottomNavigation ? const SizedBox() : null,
-        leadingWidth: bottomNavigation ? 40 : null,
+        leading: Builder(
+          builder: (drawerContext) => IconButton(
+            tooltip: 'Menu',
+            icon: const Icon(Icons.menu),
+            onPressed: () => Scaffold.of(drawerContext).openDrawer(),
+          ),
+        ),
         systemOverlayStyle: Platform.isAndroid
             ? SystemUiOverlayStyle(
                 systemNavigationBarColor: ColorScheme.of(context).surface,

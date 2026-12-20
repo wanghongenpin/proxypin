@@ -31,6 +31,7 @@ import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/network/http/http_client.dart';
 import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/storage/histories.dart';
+import 'package:proxypin/storage/traffic_db.dart';
 import 'package:proxypin/ui/component/history_cache_time.dart';
 import 'package:proxypin/ui/component/multi_select_controller.dart';
 import 'package:proxypin/ui/component/selection_action_bar.dart';
@@ -202,6 +203,10 @@ class _MobileHistoryState extends State<MobileHistory> {
                     centerTitle: true,
                     actions: [
                       IconButton(
+                          onPressed: () => _openGlobalHistorySearch(context),
+                          icon: const Icon(Icons.search, size: 20),
+                          tooltip: localizations.search),
+                      IconButton(
                           onPressed: () => import(storage),
                           icon: const Icon(Icons.input, size: 18),
                           tooltip: localizations.import),
@@ -255,6 +260,60 @@ class _MobileHistoryState extends State<MobileHistory> {
           },
         ),
         onTap: () {});
+  }
+
+  /// Global search across all captured requests stored in SQLite DB (issue #1055).
+  void _openGlobalHistorySearch(BuildContext context) {
+    final ctrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(localizations.search, style: const TextStyle(fontSize: 16)),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Keyword (URL, host, header, body, status)',
+            prefixIcon: Icon(Icons.search),
+            border: OutlineInputBorder(),
+          ),
+          onSubmitted: (val) {
+            Navigator.pop(dialogCtx);
+            _runHistorySearch(val);
+          },
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogCtx), child: Text(localizations.cancel)),
+          FilledButton(
+            onPressed: () {
+              final val = ctrl.text;
+              Navigator.pop(dialogCtx);
+              _runHistorySearch(val);
+            },
+            child: Text(localizations.search),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _runHistorySearch(String keyword) async {
+    final results = await TrafficDb.instance.searchRequests(keyword);
+    if (!mounted) return;
+    final item = HistoryItem('Search: $keyword', 'search_${DateTime.now().millisecondsSinceEpoch}.txt', results.length, 0);
+    item.requests = results;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text('Search "$keyword" (${results.length})', style: const TextStyle(fontSize: 15))),
+          body: RequestListWidget(
+            proxyServer: widget.proxyServer,
+            list: ListenableList(results),
+            selectionController: MultiSelectController(),
+          ),
+        ),
+      ),
+    );
   }
 
   //导入har

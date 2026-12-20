@@ -20,6 +20,7 @@ import 'package:proxypin/network/bin/server.dart';
 import 'package:proxypin/network/channel/channel.dart';
 import 'package:proxypin/network/channel/channel_context.dart';
 import 'package:proxypin/network/http/http.dart';
+import 'package:proxypin/storage/traffic_db.dart';
 import 'package:proxypin/ui/component/multi_select_controller.dart';
 import 'package:proxypin/ui/mobile/request/domians.dart';
 import 'package:proxypin/ui/mobile/request/request.dart';
@@ -124,16 +125,32 @@ class RequestListState extends State<RequestListWidget> {
 
   ///移除
   void domainListRemove(List<HttpRequest> list) {
+    final ids = list.map((request) => request.requestId).toList();
     container.removeWhere((element) => list.contains(element));
     requestSequenceKey.currentState?.remove(list);
-    RequestRowState.removeAutoReadByIds(list.map((request) => request.requestId));
+    RequestRowState.removeAutoReadByIds(ids);
+    TrafficDb.instance.deleteRequests(ids);
   }
 
   ///全部请求删除
   void sequenceRemove(List<HttpRequest> list) {
+    final ids = list.map((request) => request.requestId).toList();
     container.removeWhere((element) => list.contains(element));
     domainListKey.currentState?.remove(list);
-    RequestRowState.removeAutoReadByIds(list.map((request) => request.requestId));
+    RequestRowState.removeAutoReadByIds(ids);
+    TrafficDb.instance.deleteRequests(ids);
+  }
+
+  /// Reload UI lists from persisted SQLite DB container.
+  void reloadFromContainer() {
+    requestSequenceKey.currentState?.clean();
+    domainListKey.currentState?.clean();
+  }
+
+  /// Refresh UI after global find & replace.
+  void refreshAfterReplace() {
+    requestSequenceKey.currentState?.refreshAll();
+    domainListKey.currentState?.clean();
   }
 
   void search(SearchModel searchModel) {
@@ -146,7 +163,7 @@ class RequestListState extends State<RequestListWidget> {
     return requestSequenceKey.currentState?.currentView();
   }
 
-  ///清理
+  ///清理 (ONLY triggered explicitly by user)
   void clean() {
     setState(() {
       RequestRowState.removeAutoReadByIds(container.map((request) => request.requestId));
@@ -154,20 +171,12 @@ class RequestListState extends State<RequestListWidget> {
       domainListKey.currentState?.clean();
       requestSequenceKey.currentState?.clean();
     });
+    TrafficDb.instance.clearAllRequests();
   }
 
-  ///清理早期数据
+  ///清理早期数据 (disabled: traffic stays permanently in DB until user deletes it)
   void cleanupEarlyData(int retain) {
-    var list = container.source;
-    if (list.length <= retain) {
-      return;
-    }
-
-    var removeRange = container.removeRange(0, list.length - retain);
-
-    domainListKey.currentState?.clean();
-    requestSequenceKey.currentState?.clean();
-    RequestRowState.removeAutoReadByIds(removeRange.map((request) => request.requestId));
+    // Intentionally no-op per user persistence requirement.
   }
 
   //导出har或文件夹

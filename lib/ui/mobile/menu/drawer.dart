@@ -24,8 +24,10 @@ import 'package:proxypin/network/components/manager/request_block_manager.dart';
 import 'package:proxypin/network/components/manager/request_breakpoint_manager.dart';
 import 'package:proxypin/network/components/manager/request_rewrite_manager.dart';
 import 'package:proxypin/network/http/http.dart';
+import 'package:proxypin/native/root_capture.dart';
 import 'package:proxypin/network/util/system_proxy.dart';
 import 'package:proxypin/storage/histories.dart';
+import 'package:proxypin/storage/traffic_db.dart';
 import 'package:proxypin/ui/mobile/menu/weak_network_tile.dart';
 import 'package:proxypin/ui/mobile/setting/hosts.dart';
 import 'package:proxypin/ui/mobile/setting/request_breakpoint.dart';
@@ -45,7 +47,10 @@ import 'package:proxypin/ui/mobile/setting/request_rewrite.dart';
 import 'package:proxypin/ui/mobile/setting/request_crypto.dart';
 import 'package:proxypin/ui/mobile/setting/script.dart';
 import 'package:proxypin/ui/mobile/setting/ssl.dart';
+import 'package:proxypin/ui/mobile/request/request_editor.dart';
 import 'package:proxypin/ui/mobile/widgets/about.dart';
+import 'package:proxypin/ui/mobile/widgets/find_replace_page.dart';
+import 'package:proxypin/ui/mobile/widgets/root_capture_sheet.dart';
 import 'package:proxypin/utils/listenable_list.dart';
 
 import '../../component/proxy_port_setting.dart';
@@ -97,6 +102,111 @@ class DrawerWidget extends StatelessWidget {
                         ]),
                   )
                 ])),
+            // Requests (Main Screen)
+            ListTile(
+                leading: const Icon(Icons.list_alt),
+                title: Text(localizations.navRequests),
+                onTap: () => Navigator.of(context).pop()),
+            // Root Capture (No VPN)
+            if (Platform.isAndroid)
+              ValueListenableBuilder<bool>(
+                valueListenable: RootCapture.isActive,
+                builder: (ctx, active, _) => ListTile(
+                  leading: Icon(
+                    Icons.security,
+                    color: active ? Colors.green : Theme.of(ctx).colorScheme.primary,
+                  ),
+                  title: const Text('Root Capture (No VPN)'),
+                  subtitle: Text(
+                    active ? 'Active via iptables REDIRECT' : 'Capture via root without VPN',
+                    style: TextStyle(fontSize: 11, color: active ? Colors.green : null),
+                  ),
+                  trailing: Icon(
+                    active ? Icons.check_circle : Icons.chevron_right,
+                    color: active ? Colors.green : null,
+                    size: 20,
+                  ),
+                  onTap: () {
+                    final parentCtx = Navigator.of(ctx).context;
+                    Navigator.of(ctx).pop();
+                    RootCaptureSheet.show(parentCtx, proxyServer);
+                  },
+                ),
+              ),
+            // Global Find & Replace across all requests
+            ListTile(
+                leading: const Icon(Icons.find_replace),
+                title: const Text('Find & Replace All'),
+                subtitle: const Text('Replace a value across all requests', style: TextStyle(fontSize: 11)),
+                onTap: () {
+                  final parentCtx = Navigator.of(context).context;
+                  Navigator.of(context).pop();
+                  navigator(parentCtx, FindReplacePage(container: container));
+                }),
+            // Pinned Compose Requests
+            ValueListenableBuilder<List<ComposeEntry>>(
+              valueListenable: TrafficDb.instance.pinnedNotifier,
+              builder: (ctx, items, _) {
+                return ExpansionTile(
+                  leading: const Icon(Icons.push_pin_outlined),
+                  title: Text('Compose (${items.length})'),
+                  initiallyExpanded: items.isNotEmpty,
+                  children: items.isEmpty
+                      ? const [
+                          Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                            child: Text(
+                              'Long-press a request → Edit & Request to pin it here.',
+                              style: TextStyle(fontSize: 11, color: Colors.grey),
+                            ),
+                          ),
+                        ]
+                      : items.map((entry) {
+                          return ListTile(
+                            dense: true,
+                            contentPadding: const EdgeInsets.only(left: 24, right: 8),
+                            leading: Text(
+                              entry.method,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Theme.of(ctx).colorScheme.primary,
+                              ),
+                            ),
+                            title: Text(
+                              entry.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            subtitle: Text(
+                              entry.host,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 10),
+                            ),
+                            trailing: IconButton(
+                              tooltip: 'Unpin',
+                              icon: const Icon(Icons.close, size: 16),
+                              onPressed: () => TrafficDb.instance.unpinCompose(entry.requestId),
+                            ),
+                            onTap: () {
+                              final parentCtx = Navigator.of(ctx).context;
+                              Navigator.of(ctx).pop();
+                              navigator(
+                                parentCtx,
+                                MobileRequestEditor(
+                                  request: entry.request.copy(uri: entry.request.requestUrl),
+                                  proxyServer: proxyServer,
+                                ),
+                              );
+                            },
+                          );
+                        }).toList(),
+                );
+              },
+            ),
+            const Divider(thickness: 0.3, height: 0),
             // Favorites & History
             ListTile(
                 leading: const Icon(Icons.favorite),

@@ -141,6 +141,11 @@ abstract class HttpMessage {
       return _bodyString!;
     }
 
+    // Avoid synchronous UI freezes/OOM on huge payloads (#701, #986, #839)
+    if (body!.length > 2 * 1024 * 1024) {
+      return '[Large body: ${(body!.length / 1024 / 1024).toStringAsFixed(2)} MB — use export/download to view full content]';
+    }
+
     charset ??= this.charset;
     try {
       List<int> rawBody = body!;

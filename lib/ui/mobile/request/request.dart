@@ -28,6 +28,7 @@ import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/network/http/http_client.dart';
 import 'package:proxypin/network/util/cache.dart';
 import 'package:proxypin/storage/favorites.dart';
+import 'package:proxypin/storage/traffic_db.dart';
 import 'package:proxypin/ui/component/multi_select_controller.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/component/widgets.dart';
@@ -291,6 +292,8 @@ class RequestRowState extends State<RequestRow> {
                       ),
                       right: itemButton(
                         onPressed: () async {
+                          await TrafficDb.instance.pinCompose(widget.request);
+                          FlutterToastr.show('Pinned to Compose', availableContext);
                           await Navigator.maybePop(availableContext);
 
                           var pageRoute = MaterialPageRoute(

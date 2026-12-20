@@ -42,7 +42,7 @@ class MethodPopupMenu extends StatelessWidget {
     var items = <DropdownMenuItem<HttpMethod?>>[];
     items.add(DropdownMenuItem<HttpMethod?>(value: null, child: _buildMenuItem(null, context)));
     for (var m in HttpMethod.methods()) {
-      if (m == HttpMethod.connect || m == HttpMethod.options) continue;
+      if (m == HttpMethod.connect) continue;
       items.add(DropdownMenuItem<HttpMethod?>(value: m, child: _buildMenuItem(m, context)));
     }
 
