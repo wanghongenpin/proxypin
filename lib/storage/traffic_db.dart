@@ -353,6 +353,46 @@ class TrafficDb {
     });
   }
 
+  /// Persist a batch of modified requests atomically inside one SQLite batch.
+  Future<void> upsertRequestsBatch(List<HttpRequest> requests) {
+    if (requests.isEmpty) return Future.value();
+    return _enqueueWrite((db) async {
+      final batch = db.batch();
+      for (final req in requests) {
+        final res = req.response;
+        final durationMs = res == null ? null : res.responseTime.difference(req.requestTime).inMilliseconds;
+        batch.insert(
+          _trafficTable,
+          {
+            'request_id': req.requestId,
+            'session_date': _sessionDateOf(req.requestTime),
+            'method': req.method.name,
+            'url': req.requestUrl,
+            'host': req.hostAndPort?.host ?? req.requestUri?.host ?? '',
+            'path': req.path,
+            'status_code': res?.status.code,
+            'protocol_version': req.protocolVersion,
+            'content_type': res?.headers.contentType ?? req.headers.contentType,
+            'request_time': req.requestTime.millisecondsSinceEpoch,
+            'response_time': res?.responseTime.millisecondsSinceEpoch,
+            'duration_ms': durationMs,
+            'request_size': req.packageSize ?? req.body?.length ?? 0,
+            'response_size': res?.packageSize ?? res?.body?.length ?? 0,
+            'app_package': req.processInfo?.id,
+            'request_json': jsonEncode(_serializeRequestMeta(req)),
+            'request_body': _safeBlob(req.body),
+            'response_json': res == null ? null : jsonEncode(_serializeResponseMeta(res)),
+            'response_body': res == null ? null : _safeBlob(res.body),
+            'is_websocket': (req.isWebSocket || (res?.isWebSocket ?? false)) ? 1 : 0,
+            'created_at': DateTime.now().millisecondsSinceEpoch,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
   /// Update response columns for an existing captured request (or insert if missing).
   Future<void> updateResponse(HttpResponse response) {
     final req = response.request;

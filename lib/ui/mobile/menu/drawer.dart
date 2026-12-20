@@ -24,7 +24,12 @@ import 'package:proxypin/network/components/manager/request_block_manager.dart';
 import 'package:proxypin/network/components/manager/request_breakpoint_manager.dart';
 import 'package:proxypin/network/components/manager/request_rewrite_manager.dart';
 import 'package:proxypin/network/http/http.dart';
+import 'package:flutter_toastr/flutter_toastr.dart';
 import 'package:proxypin/native/root_capture.dart';
+import 'package:proxypin/native/vpn.dart';
+import 'package:proxypin/ui/launch/launch.dart';
+import 'package:proxypin/utils/ip.dart';
+import 'package:proxypin/utils/lang.dart';
 import 'package:proxypin/network/util/system_proxy.dart';
 import 'package:proxypin/storage/histories.dart';
 import 'package:proxypin/storage/traffic_db.dart';
@@ -107,42 +112,94 @@ class DrawerWidget extends StatelessWidget {
                 leading: const Icon(Icons.list_alt),
                 title: Text(localizations.navRequests),
                 onTap: () => Navigator.of(context).pop()),
-            // Root Capture (No VPN)
-            if (Platform.isAndroid)
-              ValueListenableBuilder<bool>(
-                valueListenable: RootCapture.isActive,
-                builder: (ctx, active, _) => ListTile(
-                  leading: Icon(
-                    Icons.security,
-                    color: active ? Colors.green : Theme.of(ctx).colorScheme.primary,
-                  ),
-                  title: const Text('Root Capture (No VPN)'),
-                  subtitle: Text(
-                    active ? 'Active via iptables REDIRECT' : 'Capture via root without VPN',
-                    style: TextStyle(fontSize: 11, color: active ? Colors.green : null),
-                  ),
-                  trailing: Icon(
-                    active ? Icons.check_circle : Icons.chevron_right,
-                    color: active ? Colors.green : null,
-                    size: 20,
-                  ),
-                  onTap: () {
-                    final parentCtx = Navigator.of(ctx).context;
-                    Navigator.of(ctx).pop();
-                    RootCaptureSheet.show(parentCtx, proxyServer);
+            // Capture Mode Switcher: VPN (Normal) vs Root (No VPN)
+            if (Platform.isAndroid && AppConfiguration.current != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                child: ValueListenableBuilder<String>(
+                  valueListenable: AppConfiguration.current!.captureModeNotifier,
+                  builder: (ctx, mode, _) {
+                    final isRoot = mode == 'root';
+                    return Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Theme.of(ctx).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isRoot
+                              ? Colors.teal.withValues(alpha: 0.6)
+                              : Theme.of(ctx).dividerColor.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(isRoot ? Icons.security : Icons.vpn_lock, size: 16,
+                                  color: isRoot ? Colors.teal : Theme.of(ctx).colorScheme.primary),
+                              const SizedBox(width: 6),
+                              const Text('Capture Mode', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                              const Spacer(),
+                              InkWell(
+                                onTap: () {
+                                  final parentCtx = Navigator.of(ctx).context;
+                                  Navigator.of(ctx).pop();
+                                  RootCaptureSheet.show(parentCtx, proxyServer);
+                                },
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                  child: Icon(Icons.tune, size: 16),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          SegmentedButton<String>(
+                            segments: const [
+                              ButtonSegment(value: 'vpn', label: Text('VPN', style: TextStyle(fontSize: 11)), icon: Icon(Icons.vpn_lock, size: 14)),
+                              ButtonSegment(value: 'root', label: Text('Root', style: TextStyle(fontSize: 11)), icon: Icon(Icons.security, size: 14)),
+                            ],
+                            selected: {mode},
+                            onSelectionChanged: (selection) async {
+                              final next = selection.first;
+                              if (next == mode) return;
+                              final cfg = AppConfiguration.current!;
+                              cfg.captureMode = next;
+                              final wasRunning = Vpn.isVpnStarted || RootCapture.isActive.value;
+                              if (!wasRunning) {
+                                if (ctx.mounted) {
+                                  FlutterToastr.show(next == 'root' ? 'Switched to Root mode' : 'Switched to VPN mode', ctx);
+                                }
+                                return;
+                              }
+                              if (next == 'root') {
+                                Vpn.stopVpn();
+                                if (!proxyServer.isRunning) await proxyServer.start();
+                                final res = await RootCapture.start(
+                                  port: proxyServer.port,
+                                  configuration: proxyServer.configuration,
+                                  blockQuic: cfg.rootBlockQuic,
+                                  blockIpv6: cfg.rootBlockIpv6,
+                                  enableSystemProxyFallback: cfg.rootHttpProxyFallback,
+                                );
+                                SocketLaunch.startStatus.value = ValueWrap.of(res.success);
+                                if (ctx.mounted) FlutterToastr.show(res.message, ctx);
+                              } else {
+                                await RootCapture.stop();
+                                final host = await localIp(readCache: false);
+                                Vpn.startVpn(host, proxyServer.port, proxyServer.configuration);
+                                SocketLaunch.startStatus.value = ValueWrap.of(true);
+                                if (ctx.mounted) FlutterToastr.show('Switched to live VPN capture', ctx);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    );
                   },
                 ),
               ),
-            // Global Find & Replace across all requests
-            ListTile(
-                leading: const Icon(Icons.find_replace),
-                title: const Text('Find & Replace All'),
-                subtitle: const Text('Replace a value across all requests', style: TextStyle(fontSize: 11)),
-                onTap: () {
-                  final parentCtx = Navigator.of(context).context;
-                  Navigator.of(context).pop();
-                  navigator(parentCtx, FindReplacePage(container: container));
-                }),
             // Pinned Compose Requests
             ValueListenableBuilder<List<ComposeEntry>>(
               valueListenable: TrafficDb.instance.pinnedNotifier,
@@ -264,6 +321,15 @@ class DrawerWidget extends StatelessWidget {
                   if (context.mounted) {
                     navigator(context, MobileRequestRewrite(requestRewrites: requestRewrites));
                   }
+                }),
+            ListTile(
+                leading: const Icon(Icons.find_replace),
+                title: const Text('Find & Replace Pro'),
+                subtitle: const Text('Multi-pair, diff preview, presets & undo', style: TextStyle(fontSize: 11)),
+                onTap: () {
+                  final parentCtx = Navigator.of(context).context;
+                  Navigator.of(context).pop();
+                  navigator(parentCtx, FindReplacePage(container: container));
                 }),
             ListTile(
                 title: Text(localizations.requestMap),

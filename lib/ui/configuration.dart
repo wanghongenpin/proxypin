@@ -112,6 +112,19 @@ class AppConfiguration {
   /// 底部导航栏 (disabled: left side drawer is always used)
   bool bottomNavigation = false;
 
+  /// Active traffic capture mode on Android: 'vpn' or 'root'
+  final ValueNotifier<String> captureModeNotifier = ValueNotifier<String>('vpn');
+  String get captureMode => captureModeNotifier.value;
+  set captureMode(String mode) {
+    final normalized = mode == 'root' ? 'root' : 'vpn';
+    if (captureModeNotifier.value == normalized) return;
+    captureModeNotifier.value = normalized;
+    flushConfig();
+  }
+  bool rootBlockQuic = true;
+  bool rootBlockIpv6 = true;
+  bool rootHttpProxyFallback = false;
+
   /// Recent search keywords (issue #217)
   List<String> searchHistory = [];
 
@@ -320,6 +333,11 @@ class AppConfiguration {
       pipIcon.value = config['pipIcon'] ?? false;
       headerViewMode = config['headerViewMode'] ?? "table";
       bottomNavigation = false;
+      final cm = config['captureMode'];
+      captureModeNotifier.value = cm == 'root' ? 'root' : 'vpn';
+      rootBlockQuic = config['rootBlockQuic'] != false;
+      rootBlockIpv6 = config['rootBlockIpv6'] != false;
+      rootHttpProxyFallback = config['rootHttpProxyFallback'] == true;
       if (config['searchHistory'] is List) {
         searchHistory = (config['searchHistory'] as List).map((e) => e.toString()).where((e) => e.trim().isNotEmpty).toList();
       }
@@ -404,6 +422,10 @@ class AppConfiguration {
       if (Platforms.isMobile()) 'pipEnabled': pipEnabled.value,
       if (Platforms.isMobile()) 'pipIcon': pipIcon.value ? true : null,
       if (Platforms.isMobile()) 'bottomNavigation': bottomNavigation,
+      if (Platforms.isMobile()) 'captureMode': captureMode,
+      if (Platforms.isMobile()) 'rootBlockQuic': rootBlockQuic,
+      if (Platforms.isMobile()) 'rootBlockIpv6': rootBlockIpv6,
+      if (Platforms.isMobile()) 'rootHttpProxyFallback': rootHttpProxyFallback,
       if (Platforms.isDesktop())
         "windowSize": windowSize == null ? null : {"width": windowSize?.width, "height": windowSize?.height},
       if (Platforms.isDesktop())

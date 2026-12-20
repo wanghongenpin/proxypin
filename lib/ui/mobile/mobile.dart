@@ -458,47 +458,98 @@ class RequestPageState extends State<RequestPage> {
 
   /// 主题色底，运行中 = 白 ⏹，已停止 = 白 ▶（图标白色由 SocketLaunch 移动端分支绘制）
   Widget _launchActionButton() {
-    return ValueListenableBuilder<ValueWrap<bool>>(
-        valueListenable: SocketLaunch.startStatus,
-        builder: (context, status, _) {
-          var theme = Theme.of(context);
-          // 46px 正圆右下悬浮（设计稿 .p-fab）；启停统一主题主色，图标恒白，以图标区分状态
-          return SizedBox(
-            width: 46,
-            height: 46,
-            child: FloatingActionButton(
-              onPressed: null,
-              shape: const CircleBorder(),
-              backgroundColor: theme.colorScheme.primary,
-              child: SocketLaunch(
-                proxyServer: proxyServer,
-                size: 22,
-              startup: proxyServer.configuration.startup,
-              serverLaunch: false,
-              onStart: () async {
-                String host = Platform.isAndroid ? await localIp(readCache: false) : "127.0.0.1";
-                int port = proxyServer.port;
-                if (Platform.isIOS) {
-                  await proxyServer.retryBind();
-                }
+    return ValueListenableBuilder<String>(
+      valueListenable: widget.appConfiguration.captureModeNotifier,
+      builder: (context, mode, _) {
+        final isRootMode = Platform.isAndroid && mode == 'root';
+        return ValueListenableBuilder<ValueWrap<bool>>(
+          valueListenable: SocketLaunch.startStatus,
+          builder: (context, status, _) {
+            final theme = Theme.of(context);
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: FloatingActionButton(
+                    onPressed: null,
+                    shape: const CircleBorder(),
+                    backgroundColor: isRootMode ? Colors.teal.shade700 : theme.colorScheme.primary,
+                    child: SocketLaunch(
+                      proxyServer: proxyServer,
+                      size: 22,
+                      startup: proxyServer.configuration.startup,
+                      serverLaunch: false,
+                      onStart: () async {
+                        if (isRootMode) {
+                          if (!proxyServer.isRunning) {
+                            await proxyServer.start();
+                          }
+                          if (Vpn.isVpnStarted) Vpn.stopVpn();
+                          final res = await RootCapture.start(
+                            port: proxyServer.port,
+                            configuration: proxyServer.configuration,
+                            blockQuic: widget.appConfiguration.rootBlockQuic,
+                            blockIpv6: widget.appConfiguration.rootBlockIpv6,
+                            enableSystemProxyFallback: widget.appConfiguration.rootHttpProxyFallback,
+                          );
+                          if (!res.success) {
+                            SocketLaunch.startStatus.value = ValueWrap.of(false);
+                            if (context.mounted) {
+                              FlutterToastr.show(res.message, context, duration: FlutterToastr.lengthLong);
+                            }
+                            throw Exception(res.message);
+                          }
+                          return;
+                        }
 
-                if (remoteDevice.value.ipProxy == true) {
-                  host = remoteDevice.value.host!;
-                  port = remoteDevice.value.port!;
-                }
-
-                Vpn.startVpn(host, port, proxyServer.configuration, ipProxy: remoteDevice.value.ipProxy);
-              },
-              onStop: () async {
-                if (RootCapture.isActive.value) {
-                  await RootCapture.stop();
-                }
-                Vpn.stopVpn();
-                proxyServer.closeNonLoopbackConnections();
-              }),
-            ),
-          );
-        });
+                        if (RootCapture.isActive.value) {
+                          await RootCapture.stop();
+                        }
+                        String host = Platform.isAndroid ? await localIp(readCache: false) : "127.0.0.1";
+                        int port = proxyServer.port;
+                        if (Platform.isIOS) {
+                          await proxyServer.retryBind();
+                        }
+                        if (remoteDevice.value.ipProxy == true) {
+                          host = remoteDevice.value.host!;
+                          port = remoteDevice.value.port!;
+                        }
+                        Vpn.startVpn(host, port, proxyServer.configuration, ipProxy: remoteDevice.value.ipProxy);
+                      },
+                      onStop: () async {
+                        if (RootCapture.isActive.value) {
+                          await RootCapture.stop();
+                        }
+                        Vpn.stopVpn();
+                        proxyServer.closeNonLoopbackConnections();
+                      },
+                    ),
+                  ),
+                ),
+                if (isRootMode)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: Colors.black87,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.white, width: 1),
+                        ),
+                        child: const Text('ROOT', style: TextStyle(fontSize: 7, fontWeight: FontWeight.w800, color: Colors.white)),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
   /// 远程连接

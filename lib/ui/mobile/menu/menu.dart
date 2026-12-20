@@ -18,7 +18,15 @@ import 'dart:io';
 import 'package:date_format/date_format.dart';
 import 'package:flutter/material.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
+import 'package:flutter_toastr/flutter_toastr.dart';
+import 'package:proxypin/native/root_capture.dart';
+import 'package:proxypin/native/vpn.dart';
 import 'package:proxypin/network/bin/server.dart';
+import 'package:proxypin/ui/configuration.dart';
+import 'package:proxypin/ui/launch/launch.dart';
+import 'package:proxypin/ui/mobile/widgets/root_capture_sheet.dart';
+import 'package:proxypin/utils/ip.dart';
+import 'package:proxypin/utils/lang.dart';
 import 'package:proxypin/ui/mobile/mobile.dart';
 import 'package:proxypin/ui/mobile/setting/app_filter.dart';
 import 'package:proxypin/ui/mobile/setting/report_servers.dart';
@@ -57,6 +65,63 @@ class MoreMenu extends StatelessWidget {
                   onTap: () {
                     navigator(context, MobileSslWidget(proxyServer: proxyServer));
                   })),
+          if (Platform.isAndroid && AppConfiguration.current != null)
+            PopupMenuItem(
+                height: 32,
+                child: ListTile(
+                    dense: true,
+                    title: Text(AppConfiguration.current!.captureMode == 'root'
+                        ? 'Mode: Root → Switch to VPN'
+                        : 'Mode: VPN → Switch to Root'),
+                    leading: Icon(
+                      AppConfiguration.current!.captureMode == 'root' ? Icons.security : Icons.vpn_lock,
+                      color: AppConfiguration.current!.captureMode == 'root' ? Colors.teal : null,
+                    ),
+                    onTap: () async {
+                      final parentCtx = Navigator.of(context).context;
+                      await Navigator.maybePop(context);
+                      final cfg = AppConfiguration.current!;
+                      final next = cfg.captureMode == 'root' ? 'vpn' : 'root';
+                      cfg.captureMode = next;
+                      final running = Vpn.isVpnStarted || RootCapture.isActive.value;
+                      if (!running) {
+                        if (parentCtx.mounted) {
+                          FlutterToastr.show(next == 'root' ? 'Capture mode: Root (No VPN)' : 'Capture mode: VPN', parentCtx);
+                        }
+                        return;
+                      }
+                      if (next == 'root') {
+                        Vpn.stopVpn();
+                        if (!proxyServer.isRunning) await proxyServer.start();
+                        final res = await RootCapture.start(
+                          port: proxyServer.port,
+                          configuration: proxyServer.configuration,
+                          blockQuic: cfg.rootBlockQuic,
+                          blockIpv6: cfg.rootBlockIpv6,
+                          enableSystemProxyFallback: cfg.rootHttpProxyFallback,
+                        );
+                        SocketLaunch.startStatus.value = ValueWrap.of(res.success);
+                        if (parentCtx.mounted) FlutterToastr.show(res.message, parentCtx);
+                      } else {
+                        await RootCapture.stop();
+                        final host = await localIp(readCache: false);
+                        Vpn.startVpn(host, proxyServer.port, proxyServer.configuration);
+                        SocketLaunch.startStatus.value = ValueWrap.of(true);
+                        if (parentCtx.mounted) FlutterToastr.show('Switched to live VPN capture', parentCtx);
+                      }
+                    })),
+          if (Platform.isAndroid)
+            PopupMenuItem(
+                height: 32,
+                child: ListTile(
+                    dense: true,
+                    title: const Text('Root Options & Diagnostics'),
+                    leading: const Icon(Icons.tune),
+                    onTap: () async {
+                      final parentCtx = Navigator.of(context).context;
+                      await Navigator.maybePop(context);
+                      if (parentCtx.mounted) RootCaptureSheet.show(parentCtx, proxyServer);
+                    })),
           if (Platform.isAndroid)
             PopupMenuItem(
                 height: 32,

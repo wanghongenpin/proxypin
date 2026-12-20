@@ -19,6 +19,7 @@ import 'package:flutter_toastr/flutter_toastr.dart';
 import 'package:proxypin/native/root_capture.dart';
 import 'package:proxypin/native/vpn.dart';
 import 'package:proxypin/network/bin/server.dart';
+import 'package:proxypin/ui/configuration.dart';
 import 'package:proxypin/ui/launch/launch.dart';
 import 'package:proxypin/utils/lang.dart';
 
@@ -53,6 +54,12 @@ class _RootCaptureSheetState extends State<RootCaptureSheet> {
   @override
   void initState() {
     super.initState();
+    final cfg = AppConfiguration.current;
+    if (cfg != null) {
+      _blockQuic = cfg.rootBlockQuic;
+      _blockIpv6 = cfg.rootBlockIpv6;
+      _httpProxyFallback = cfg.rootHttpProxyFallback;
+    }
     _running = RootCapture.isActive.value;
     RootCapture.isRunning().then((val) {
       if (mounted) setState(() => _running = val);
@@ -104,6 +111,7 @@ class _RootCaptureSheetState extends State<RootCaptureSheet> {
           enableSystemProxyFallback: _httpProxyFallback,
         );
         if (res.success) {
+          AppConfiguration.current?.captureMode = 'root';
           SocketLaunch.startStatus.value = ValueWrap.of(true);
         }
         if (mounted) {
@@ -199,7 +207,13 @@ class _RootCaptureSheetState extends State<RootCaptureSheet> {
               title: const Text('Block QUIC (UDP 443)'),
               subtitle: const Text('Force HTTP/3 apps to fall back to TCP HTTPS for full capture'),
               value: _blockQuic,
-              onChanged: _running ? null : (v) => setState(() => _blockQuic = v),
+              onChanged: _running
+                  ? null
+                  : (v) {
+                      setState(() => _blockQuic = v);
+                      AppConfiguration.current?.rootBlockQuic = v;
+                      AppConfiguration.current?.flushConfig();
+                    },
             ),
             SwitchListTile(
               dense: true,
@@ -207,7 +221,13 @@ class _RootCaptureSheetState extends State<RootCaptureSheet> {
               title: const Text('Guard IPv6 Leaks'),
               subtitle: const Text('Block IPv6 port 80/443 so apps use captured IPv4 path'),
               value: _blockIpv6,
-              onChanged: _running ? null : (v) => setState(() => _blockIpv6 = v),
+              onChanged: _running
+                  ? null
+                  : (v) {
+                      setState(() => _blockIpv6 = v);
+                      AppConfiguration.current?.rootBlockIpv6 = v;
+                      AppConfiguration.current?.flushConfig();
+                    },
             ),
             SwitchListTile(
               dense: true,
@@ -215,7 +235,13 @@ class _RootCaptureSheetState extends State<RootCaptureSheet> {
               title: const Text('Global http_proxy Fallback'),
               subtitle: const Text('Also set global proxy setting & restore on stop'),
               value: _httpProxyFallback,
-              onChanged: _running ? null : (v) => setState(() => _httpProxyFallback = v),
+              onChanged: _running
+                  ? null
+                  : (v) {
+                      setState(() => _httpProxyFallback = v);
+                      AppConfiguration.current?.rootHttpProxyFallback = v;
+                      AppConfiguration.current?.flushConfig();
+                    },
             ),
             if (_statusMessage != null) ...[
               const SizedBox(height: 8),
