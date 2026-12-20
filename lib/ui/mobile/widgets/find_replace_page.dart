@@ -175,7 +175,7 @@ class _FindReplacePageState extends State<FindReplacePage> {
         centerTitle: true,
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
           Text(
             'Search and replace a value across all ${widget.container.source.length} stored requests in memory and SQLite DB.',

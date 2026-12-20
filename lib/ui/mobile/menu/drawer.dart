@@ -74,7 +74,7 @@ class DrawerWidget extends StatelessWidget {
     return Drawer(
         backgroundColor: Theme.of(context).cardColor,
         child: ListView(
-          padding: EdgeInsets.zero,
+          padding: const EdgeInsets.only(bottom: 24),
           children: [
             DrawerHeader(
                 decoration: BoxDecoration(color: Theme.of(context).colorScheme.primaryContainer),

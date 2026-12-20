@@ -217,7 +217,7 @@ class DomainListState extends State<DomainList> with AutomaticKeepAliveClientMix
       controller: _scrollController,
       child: ListView.separated(
         controller: _scrollController,
-        padding: EdgeInsets.zero,
+        padding: const EdgeInsets.only(bottom: 76),
         separatorBuilder: (context, index) =>
             Divider(thickness: 0.2, height: 0.5, color: Theme.of(context).dividerColor),
         itemCount: view.length,

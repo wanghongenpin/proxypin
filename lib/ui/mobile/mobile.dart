@@ -452,7 +452,7 @@ class RequestPageState extends State<RequestPage> {
       ),
       PictureInPictureIcon(proxyServer),
       // FAB 用 Stack 定位在右下（内层 Scaffold 的 floatingActionButton 会与底导航布局冲突）
-      Positioned(right: 16, bottom: 12, child: _launchActionButton()),
+      Positioned(right: 16, bottom: 16, child: _launchActionButton()),
     ]);
   }
 
@@ -593,7 +593,12 @@ class _MobileAppBar extends StatelessWidget implements PreferredSizeWidget {
         systemOverlayStyle: Platform.isAndroid
             ? SystemUiOverlayStyle(
                 systemNavigationBarColor: ColorScheme.of(context).surface,
-                statusBarColor: ColorScheme.of(context).surface)
+                systemNavigationBarIconBrightness:
+                    Theme.of(context).brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+                statusBarColor: ColorScheme.of(context).surface,
+                statusBarIconBrightness:
+                    Theme.of(context).brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+              )
             : null,
         title: MobileSearch(
           key: MobileApp.searchStateKey,
