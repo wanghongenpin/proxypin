@@ -47,20 +47,36 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libgtk-3-dev libx11-dev libxi-dev
 
-      - name: Flutter analyze
-        id: analyze
-        continue-on-error: true
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.log; exit ${PIPESTATUS[0]}
+      - name: Flutter analyze (fails on any analyzer error)
+        run: |
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.log
+          exit ${PIPESTATUS[0]}
 
-      - name: Flutter test
-        id: test
-        continue-on-error: true
-        run: flutter test --reporter expanded 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+      - name: Flutter test (fails on any failure not in the recorded baseline)
+        run: |
+          set +e
+          flutter test --reporter expanded 2>&1 | tee test.log
+          set -e
+          if ! grep -qE "All tests passed|Some tests failed" test.log; then
+            echo "::error::flutter test did not run to completion"; exit 1
+          fi
+          sed 's|/home/runner/work/proxypin/proxypin/||' test.log | grep -E "\[E\]$" \
+            | sed -E 's/^[0-9:]+ \+[0-9]+( ~[0-9]+)? -[0-9]+: //; s/^loading //' | sort -u > current-failures.txt
+          echo "failing tests now: $(wc -l < current-failures.txt); recorded baseline: $(wc -l < .github/ci-baseline-test-failures.txt)"
+          grep -E "All tests passed|Some tests failed" test.log | tail -1
+          FIXED=$(comm -23 .github/ci-baseline-test-failures.txt current-failures.txt)
+          if [ -n "$FIXED" ]; then echo "Baseline failures that now pass:"; echo "$FIXED"; fi
+          NEW=$(comm -13 .github/ci-baseline-test-failures.txt current-failures.txt)
+          if [ -n "$NEW" ]; then echo "::error::New test failures (not in baseline):"; echo "$NEW"; exit 1; fi
 
+      # The steps below run even when a gate above failed, so an APK and logs are always available
+      # for diagnosis; the job still ends red in that case.
       - name: Build release APK
+        if: ${{ !cancelled() }}
         run: flutter build apk --release
 
       - name: Verify APK (zip integrity, signature, manifest)
+        if: ${{ !cancelled() }}
         run: |
           APK=$(ls build/app/outputs/flutter-apk/*.apk | head -1)
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -71,6 +87,7 @@ jobs:
           "$BT/aapt2" dump badging "$APK" | grep -E "^package:|sdkVersion|targetSdkVersion|native-code|launchable-activity" | tee apk-badging.txt
 
       - name: Upload APK
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: proxypin-android-release
@@ -86,28 +103,10 @@ jobs:
           path: |
             analyze.log
             test.log
+            current-failures.txt
             apk-badging.txt
           if-no-files-found: ignore
           retention-days: 14
-
-      # ---- Gates (run last so the APK and logs are always uploaded) ----
-      - name: Gate - no analyzer errors
-        if: always()
-        run: |
-          if grep -E "^\s*error • " analyze.log; then echo "::error::flutter analyze reported errors"; exit 1; fi
-          grep -E "issues? found|No issues" analyze.log || true
-
-      - name: Gate - no new test failures vs. baseline
-        if: always()
-        run: |
-          sed 's|/home/runner/work/proxypin/proxypin/||' test.log | grep -E "\[E\]$" \
-            | sed -E 's/^[0-9:]+ \+[0-9]+( ~[0-9]+)? -[0-9]+: //; s/^loading //' | sort -u > current-failures.txt
-          echo "current failures: $(wc -l < current-failures.txt); baseline: $(wc -l < .github/ci-baseline-test-failures.txt)"
-          NEW=$(comm -13 .github/ci-baseline-test-failures.txt current-failures.txt)
-          FIXED=$(comm -23 .github/ci-baseline-test-failures.txt current-failures.txt)
-          [ -n "$FIXED" ] && { echo "Baseline failures no longer failing:"; echo "$FIXED"; }
-          if [ -n "$NEW" ]; then echo "::error::New test failures:"; echo "$NEW"; exit 1; fi
-          grep -E "All tests passed|Some tests failed" test.log | tail -1 || true
 
   emulator-install:
     name: Install and launch APK on emulator

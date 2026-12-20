@@ -91,7 +91,15 @@ abstract class HttpMessage {
   Map<String, dynamic> toJson();
 
   /// 是否是websocket协议
-  bool get isWebSocket => headers.get("Upgrade") == 'websocket';
+  ///
+  /// The Upgrade header value is a case-insensitive token list (RFC 9110 §7.8 / RFC 6455 §4.1), so
+  /// `Upgrade: WebSocket` and `Upgrade: h2c, websocket` must also be recognised; otherwise the
+  /// connection is proxied as plain HTTP and its frames are never captured.
+  bool get isWebSocket {
+    final upgrade = headers.getList("Upgrade");
+    if (upgrade == null) return false;
+    return upgrade.any((value) => value.split(',').any((token) => token.trim().toLowerCase() == 'websocket'));
+  }
 
   ContentType get contentType => contentTypes.entries
       .firstWhere((element) => headers.contentType.contains(element.key),

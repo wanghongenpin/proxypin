@@ -141,6 +141,10 @@ class _MobileSslState extends State<MobileSslWidget> {
                 trailing: const Icon(Icons.keyboard_arrow_right),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MobileClientCertPage()))),
           ]),
+          if (Platform.isAndroid) ...[
+            const SizedBox(height: 12),
+            _tlsLimitationsNote(context),
+          ],
           const SizedBox(height: 12),
           // Export options
           section([
@@ -189,6 +193,32 @@ class _MobileSslState extends State<MobileSslWidget> {
                 }),
           ]),
         ]));
+  }
+
+  /// Explains what HTTPS/WSS interception on Android can and cannot decode.
+  Widget _tlsLimitationsNote(BuildContext context) {
+    final isCN = AppLocalizations.of(context)!.localeName == 'zh';
+    final theme = Theme.of(context);
+    final text = isCN
+        ? 'Android HTTPS 抓包的限制：只有信任 ProxyPin 根证书的应用才能被解密。自 Android 7 起，大多数应用不再信任用户安装的证书，'
+            '它们的 HTTPS/WSS 流量会保持加密并被直接转发，不会被解码；启用了证书绑定（SSL Pinning）的应用在开启时还可能无法联网。'
+            '只有在请求列表中显示出内容的流量才是真正被解密查看的。'
+        : 'Limits of HTTPS inspection on Android: only apps that trust the ProxyPin CA can be decrypted. '
+            'Since Android 7 most apps ignore user-installed CAs, so their HTTPS/WSS traffic stays encrypted and is '
+            'relayed without being decoded, and apps that pin certificates may fail to connect while interception is on. '
+            'Only traffic whose content is shown in the request list was actually decrypted and inspected.';
+    return Card(
+        color: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+            side: BorderSide(color: theme.dividerColor.withValues(alpha: 0.13)), borderRadius: BorderRadius.circular(10)),
+        child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.info_outline, size: 18, color: theme.colorScheme.onSurfaceVariant),
+              const SizedBox(width: 8),
+              Expanded(child: Text(text, style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant))),
+            ])));
   }
 
   void importPk12() async {
