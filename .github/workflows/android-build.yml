@@ -60,6 +60,16 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
+      - name: Verify APK (zip integrity, signature, manifest)
+        run: |
+          APK=$(ls build/app/outputs/flutter-apk/*.apk | head -1)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "APK=$APK  build-tools=$BT"
+          ls -l "$APK"; sha256sum "$APK"
+          unzip -tq "$APK"
+          "$BT/apksigner" verify --verbose --print-certs "$APK"
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|sdkVersion|targetSdkVersion|native-code|launchable-activity" | tee apk-badging.txt
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
@@ -76,5 +86,63 @@ jobs:
           path: |
             analyze.log
             test.log
+            apk-badging.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # ---- Gates (run last so the APK and logs are always uploaded) ----
+      - name: Gate - no analyzer errors
+        if: always()
+        run: |
+          if grep -E "^\s*error • " analyze.log; then echo "::error::flutter analyze reported errors"; exit 1; fi
+          grep -E "issues? found|No issues" analyze.log || true
+
+      - name: Gate - no new test failures vs. baseline
+        if: always()
+        run: |
+          sed 's|/home/runner/work/proxypin/proxypin/||' test.log | grep -E "\[E\]$" \
+            | sed -E 's/^[0-9:]+ \+[0-9]+( ~[0-9]+)? -[0-9]+: //; s/^loading //' | sort -u > current-failures.txt
+          echo "current failures: $(wc -l < current-failures.txt); baseline: $(wc -l < .github/ci-baseline-test-failures.txt)"
+          NEW=$(comm -13 .github/ci-baseline-test-failures.txt current-failures.txt)
+          FIXED=$(comm -23 .github/ci-baseline-test-failures.txt current-failures.txt)
+          [ -n "$FIXED" ] && { echo "Baseline failures no longer failing:"; echo "$FIXED"; }
+          if [ -n "$NEW" ]; then echo "::error::New test failures:"; echo "$NEW"; exit 1; fi
+          grep -E "All tests passed|Some tests failed" test.log | tail -1 || true
+
+  emulator-install:
+    name: Install and launch APK on emulator
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: proxypin-android-release
+          path: apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install and smoke-test on emulator (API 34, x86_64)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash .github/scripts/emulator_smoke.sh apk/app-release.apk
+
+      - name: Upload emulator smoke results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: proxypin-emulator-smoke
+          path: emulator-smoke/
           if-no-files-found: ignore
           retention-days: 14
