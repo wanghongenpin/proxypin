@@ -6,6 +6,7 @@ import 'package:flutter_toastr/flutter_toastr.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/network/components/manager/request_map_manager.dart';
 import 'package:proxypin/ui/component/app_dialog.dart';
+import 'package:proxypin/ui/component/http_method_popup.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/component/widgets.dart';
 import 'package:proxypin/ui/mobile/setting/request_map/map_local.dart';
@@ -512,7 +513,13 @@ class _RequestMapEditState extends State<MobileRequestMapEdit> {
                               const SizedBox(height: 5),
                               textField('${localizations.name}:', nameInput, localizations.pleaseEnter),
                               const SizedBox(height: 5),
-                              textField('URL:', urlInput, 'https://www.example.com/api/*', required: true),
+                              textField('URL:', urlInput, 'https://www.example.com/api/*',
+                                  required: true,
+                                  prefix: MethodPopupMenu(
+                                    value: rule.method,
+                                    showSeparator: true,
+                                    onChanged: (val) => setState(() => rule.method = val),
+                                  )),
                               const SizedBox(height: 5),
                               Row(children: [
                                 SizedBox(width: 60, child: Text('${localizations.action}:')),
@@ -561,7 +568,7 @@ class _RequestMapEditState extends State<MobileRequestMapEdit> {
   }
 
   Widget textField(String label, TextEditingController controller, String hint,
-      {bool required = false, FormFieldSetter<String>? onSaved}) {
+      {bool required = false, FormFieldSetter<String>? onSaved, Widget? prefix}) {
     return Row(children: [
       SizedBox(width: 60, child: Text(label)),
       Expanded(
@@ -571,6 +578,8 @@ class _RequestMapEditState extends State<MobileRequestMapEdit> {
         validator: (val) => val?.isNotEmpty == true || !required ? null : "",
         onSaved: onSaved,
         decoration: InputDecoration(
+            prefixIcon:
+                prefix == null ? null : Padding(padding: const EdgeInsets.only(left: 6, right: 6), child: prefix),
             hintText: hint,
             constraints: const BoxConstraints(minHeight: 38),
             hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 14),

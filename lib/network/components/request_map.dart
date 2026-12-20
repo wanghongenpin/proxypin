@@ -57,7 +57,7 @@ class RequestMapInterceptor extends Interceptor {
     if (!manager.enabled) {
       return null;
     }
-    RequestMapRule? mapRule = manager.findMatch(request.requestUrl);
+    RequestMapRule? mapRule = manager.findMatch(request.requestUrl, method: request.method);
     if (mapRule == null) {
       return null;
     }

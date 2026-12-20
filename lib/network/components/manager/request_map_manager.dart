@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/storage/path.dart';
 
 import '../../util/logger.dart';
@@ -65,10 +66,10 @@ class RequestMapManager {
     File(home + item.itemPath!).delete();
   }
 
-  //根据url和类型查找匹配的规则
-  RequestMapRule? findMatch(String url) {
+  //根据url和请求方法查找匹配的规则
+  RequestMapRule? findMatch(String url, {HttpMethod? method}) {
     for (var rule in rules) {
-      if (rule.match(url)) {
+      if (rule.match(url, method: method)) {
         return rule;
       }
     }
@@ -165,24 +166,37 @@ class RequestMapRule {
   RegExp _urlReg;
   String? itemPath;
 
-  RequestMapRule({this.enabled = true, this.name, required this.url, required this.type, this.itemPath})
+  // 可选的 HTTP 方法匹配；null 表示匹配任意方法
+  HttpMethod? method;
+
+  RequestMapRule(
+      {this.enabled = true, this.name, required this.url, required this.type, this.itemPath, this.method})
       : _urlReg = UrlPattern.toRegExp(url);
 
-  bool match(String url) {
-    if (enabled) {
-      return _urlReg.hasMatch(url);
-    }
-    return false;
+  bool match(String url, {HttpMethod? method}) {
+    if (!enabled) return false;
+    if (method != null && this.method != null && this.method != method) return false;
+    return _urlReg.hasMatch(url);
   }
 
   /// 从json中创建
   factory RequestMapRule.fromJson(Map<dynamic, dynamic> map) {
+    HttpMethod? method;
+    try {
+      if (map['method'] != null) {
+        method = HttpMethod.valueOf(map['method'].toString());
+      }
+    } catch (_) {
+      // 忽略无效方法，按任意方法匹配处理
+    }
+
     return RequestMapRule(
         enabled: map['enabled'] == true,
         name: map['name'],
         url: map['url'],
         type: RequestMapType.fromName(map['type']),
-        itemPath: map['itemPath']);
+        itemPath: map['itemPath'],
+        method: method);
   }
 
   void updatePathReg() {
@@ -196,6 +210,7 @@ class RequestMapRule {
       'url': url,
       'type': type.name,
       'itemPath': itemPath,
+      if (method != null) 'method': method!.name,
     };
   }
 }
