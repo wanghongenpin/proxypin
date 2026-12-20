@@ -100,7 +100,7 @@ class HttpProxyChannelHandler extends ChannelHandler<HttpRequest> {
           return;
         } else {
           final tryRewriteHandler =
-              await _tryHandleRewriteResponseOnConnectFailure(channelContext, channel, httpRequest, channel.error);
+              await _tryHandleRewriteResponseOnConnectFailure(channelContext, channel, httpRequest, error);
           if (!tryRewriteHandler) {
             rethrow;
           }
@@ -137,7 +137,12 @@ class HttpProxyChannelHandler extends ChannelHandler<HttpRequest> {
         var response = await interceptor.execute(request!);
         if (response != null) {
           listener?.onResponse(channelContext, response);
-          channel.writeAndClose(channelContext, response);
+          if (request.protocolVersion == 'HTTP/2') {
+            response.streamId ??= request.streamId;
+            await channel.write(channelContext, response);
+          } else {
+            channel.writeAndClose(channelContext, response);
+          }
           return;
         }
       }
@@ -155,8 +160,10 @@ class HttpProxyChannelHandler extends ChannelHandler<HttpRequest> {
       if ((remoteChannel != null && !remoteChannel.useProxy) &&
           request.protocolVersion == HttpMessage.http1Version &&
           request.uri.startsWith(HostAndPort.httpScheme)) {
-        final requestUri = request.requestUri!;
-        request.uri = "${requestUri.path}${requestUri.hasQuery ? '?${requestUri.query}' : ''}";
+        final requestUri = request.requestUri;
+        if (requestUri != null) {
+          request.uri = "${requestUri.path}${requestUri.hasQuery ? '?${requestUri.query}' : ''}";
+        }
       }
       if (remoteChannel != null) await channelContext.writeForwardedRequest(remoteChannel, request);
     }

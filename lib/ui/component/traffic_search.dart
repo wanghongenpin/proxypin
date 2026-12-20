@@ -54,7 +54,8 @@ abstract class TrafficSearchState<T extends TrafficSearch> extends State<T> {
     if (value.isEmpty) {
       submitSearch();
     } else {
-      _pending ??= Timer(const Duration(milliseconds: 500), submitSearch);
+      _pending?.cancel();
+      _pending = Timer(const Duration(milliseconds: 500), submitSearch);
     }
   }
 

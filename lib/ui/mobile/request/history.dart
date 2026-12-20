@@ -294,14 +294,12 @@ class _MobileHistoryState extends State<MobileHistory> {
           ),
         ],
       ),
-    );
+    ).whenComplete(ctrl.dispose);
   }
 
   Future<void> _runHistorySearch(String keyword) async {
     final results = await TrafficDb.instance.searchRequests(keyword);
     if (!mounted) return;
-    final item = HistoryItem('Search: $keyword', 'search_${DateTime.now().millisecondsSinceEpoch}.txt', results.length, 0);
-    item.requests = results;
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => Scaffold(

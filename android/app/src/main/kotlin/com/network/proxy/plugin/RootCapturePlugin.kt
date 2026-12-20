@@ -61,6 +61,18 @@ class RootCapturePlugin : AndroidFlutterPlugin(), MethodChannel.MethodCallHandle
         channel = MethodChannel(binding.binaryMessenger, CHANNEL).also {
             it.setMethodCallHandler(this)
         }
+        // Crash-safe recovery: if previous process died while root capture was active, clean stale rules.
+        val ctx = appContext
+        if (ctx != null && !isRunning) {
+            val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (prefs.getBoolean(KEY_ACTIVE, false)) {
+                executor.execute {
+                    cleanupRulesInternal()
+                    restoreHttpProxyIfTouched(ctx)
+                    setPrefsActive(ctx, false)
+                }
+            }
+        }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -90,6 +102,7 @@ class RootCapturePlugin : AndroidFlutterPlugin(), MethodChannel.MethodCallHandle
                 cleanupRulesInternal()
                 isRunning = false
                 appContext?.let {
+                    restoreHttpProxyIfTouched(it)
                     setPrefsActive(it, false)
                     RootCaptureForegroundService.stop(it)
                 }
@@ -159,14 +172,26 @@ class RootCapturePlugin : AndroidFlutterPlugin(), MethodChannel.MethodCallHandle
     }
 
     private fun resolveUids(context: Context, packages: List<String>): List<Int> {
+        val targets = packages.filter { it.isNotBlank() && it != context.packageName }.toSet()
+        if (targets.isEmpty()) return emptyList()
         val pm = context.packageManager
         val uids = LinkedHashSet<Int>()
-        for (pkg in packages) {
-            if (pkg.isBlank() || pkg == context.packageName) continue
+        for (pkg in targets) {
             try {
                 val info = pm.getApplicationInfo(pkg, 0)
                 if (info.uid > 0) uids.add(info.uid)
             } catch (_: PackageManager.NameNotFoundException) {
+            }
+        }
+        // Also resolve cloned / work-profile multi-user UIDs via root (#636)
+        val res = execSu("cmd package list packages -U --user all 2>/dev/null || pm list packages -U 2>/dev/null", 6)
+        if (res.exitCode == 0) {
+            val lineRegex = Regex("package:([^\\s]+)\\s+uid:(\\d+)")
+            for (line in res.output.lineSequence()) {
+                val m = lineRegex.find(line) ?: continue
+                val pkg = m.groupValues[1]
+                val uid = m.groupValues[2].toIntOrNull() ?: continue
+                if (pkg in targets && uid > 0) uids.add(uid)
             }
         }
         return uids.toList()
@@ -195,6 +220,12 @@ class RootCapturePlugin : AndroidFlutterPlugin(), MethodChannel.MethodCallHandle
         val myUid = ctx.applicationInfo.uid
         val allowUids = resolveUids(ctx, allowApps)
         val disallowUids = resolveUids(ctx, disallowApps)
+        if (allowApps.isNotEmpty() && allowUids.isEmpty()) {
+            return mapOf(
+                "success" to false,
+                "message" to "Whitelist contains no installed apps in current/cloned profiles."
+            )
+        }
 
         val script = StringBuilder()
         // Use -w when available so iptables waits cleanly on xtables lock instead of failing.
@@ -205,8 +236,8 @@ class RootCapturePlugin : AndroidFlutterPlugin(), MethodChannel.MethodCallHandle
 
         // Create dedicated NAT chain
         script.appendLine("\$IPT -t nat -N $NAT_CHAIN 2>/dev/null || \$IPT -t nat -F $NAT_CHAIN")
-        // Exclude ProxyPin itself (prevents infinite proxy loop!)
-        script.appendLine("\$IPT -t nat -A $NAT_CHAIN -m owner --uid-owner $myUid -j RETURN")
+        // Exclude ProxyPin itself (FAIL FAST if xt_owner missing -> prevents infinite proxy loop!)
+        script.appendLine("\$IPT -t nat -A $NAT_CHAIN -m owner --uid-owner $myUid -j RETURN || exit 11")
         // Bypass loopback and private LAN/multicast subnets
         val bypassCidrs = listOf(
             "0.0.0.0/8",
@@ -237,12 +268,12 @@ class RootCapturePlugin : AndroidFlutterPlugin(), MethodChannel.MethodCallHandle
         }
 
         // Attach NAT chain at top of OUTPUT
-        script.appendLine("\$IPT -t nat -I OUTPUT 1 -j $NAT_CHAIN")
+        script.appendLine("\$IPT -t nat -I OUTPUT 1 -j $NAT_CHAIN || exit 12")
 
         // Optional QUIC (UDP 443) rejection -> forces HTTP/3 apps to fall back to TCP HTTPS
         if (blockQuic) {
             script.appendLine("\$IPT -N $FILTER_CHAIN 2>/dev/null || \$IPT -F $FILTER_CHAIN")
-            script.appendLine("\$IPT -A $FILTER_CHAIN -m owner --uid-owner $myUid -j RETURN")
+            script.appendLine("\$IPT -A $FILTER_CHAIN -m owner --uid-owner $myUid -j RETURN || exit 13")
             if (allowUids.isNotEmpty()) {
                 for (uid in allowUids) {
                     script.appendLine("\$IPT -A $FILTER_CHAIN -p udp --dport 443 -m owner --uid-owner $uid -j REJECT --reject-with icmp-port-unreachable || \$IPT -A $FILTER_CHAIN -p udp --dport 443 -m owner --uid-owner $uid -j DROP")
@@ -260,7 +291,7 @@ class RootCapturePlugin : AndroidFlutterPlugin(), MethodChannel.MethodCallHandle
         if (blockIpv6) {
             script.appendLine("if command -v ip6tables >/dev/null 2>&1; then")
             script.appendLine("  \$IP6T -N $FILTER6_CHAIN 2>/dev/null || \$IP6T -F $FILTER6_CHAIN")
-            script.appendLine("  \$IP6T -A $FILTER6_CHAIN -m owner --uid-owner $myUid -j RETURN")
+            script.appendLine("  \$IP6T -A $FILTER6_CHAIN -m owner --uid-owner $myUid -j RETURN || exit 14")
             script.appendLine("  \$IP6T -A $FILTER6_CHAIN -d ::1/128 -j RETURN")
             script.appendLine("  \$IP6T -A $FILTER6_CHAIN -d fe80::/10 -j RETURN")
             script.appendLine("  \$IP6T -A $FILTER6_CHAIN -d fc00::/7 -j RETURN")
@@ -282,8 +313,8 @@ class RootCapturePlugin : AndroidFlutterPlugin(), MethodChannel.MethodCallHandle
             script.appendLine("fi")
         }
 
-        // Verify NAT redirect is actually active
-        script.appendLine("\$IPT -t nat -S $NAT_CHAIN | grep -q REDIRECT")
+        // Verify BOTH own-UID exclusion AND NAT redirect are active
+        script.appendLine("\$IPT -t nat -S $NAT_CHAIN | grep -q -- '--uid-owner $myUid' && \$IPT -t nat -S $NAT_CHAIN | grep -q REDIRECT")
 
         val res = execSu(script.toString(), 15)
         if (res.exitCode != 0) {
@@ -294,14 +325,19 @@ class RootCapturePlugin : AndroidFlutterPlugin(), MethodChannel.MethodCallHandle
             )
         }
 
-        // Optional fallback global http_proxy setting
+        // Optional fallback global http_proxy setting (never overwrite original backup)
         if (setHttpProxyFallback) {
-            val prev = execSu("settings get global http_proxy", 5).output
             val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            prefs.edit()
-                .putString(KEY_PREV_PROXY, if (prev == "null") "" else prev)
-                .putBoolean(KEY_PROXY_TOUCHED, true)
-                .apply()
+            if (!prefs.getBoolean(KEY_PROXY_TOUCHED, false)) {
+                val prevRes = execSu("settings get global http_proxy", 5)
+                if (prevRes.exitCode == 0) {
+                    val prev = prevRes.output.lineSequence().lastOrNull()?.trim() ?: ""
+                    prefs.edit()
+                        .putString(KEY_PREV_PROXY, if (prev == "null") "" else prev)
+                        .putBoolean(KEY_PROXY_TOUCHED, true)
+                        .apply()
+                }
+            }
             execSu("settings put global http_proxy 127.0.0.1:$port", 5)
         }
 
@@ -358,7 +394,8 @@ class RootCapturePlugin : AndroidFlutterPlugin(), MethodChannel.MethodCallHandle
         if (prev.isEmpty() || prev == ":0") {
             execSu("settings delete global http_proxy", 5)
         } else {
-            execSu("settings put global http_proxy '$prev'", 5)
+            val escaped = prev.replace("'", "'\"'\"'")
+            execSu("settings put global http_proxy '$escaped'", 5)
         }
         prefs.edit().putBoolean(KEY_PROXY_TOUCHED, false).remove(KEY_PREV_PROXY).apply()
     }

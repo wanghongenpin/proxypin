@@ -16,7 +16,6 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../utils/export_request.dart';
 import '../../utils/python.dart';
-import '../mobile/menu/bottom_navigation.dart';
 import '../mobile/request/request_editor.dart';
 import '../mobile/setting/request_map.dart';
 
@@ -335,6 +334,7 @@ class DetailMenuWidget extends StatelessWidget {
                       TrafficDb.instance.pinCompose(request!);
                     }
                     WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!context.mounted) return;
                       Navigator.of(context).push(MaterialPageRoute(
                           builder: (context) =>
                               MobileRequestEditor(request: request, proxyServer: ProxyServer.current)));
@@ -344,8 +344,9 @@ class DetailMenuWidget extends StatelessWidget {
                   child: Text(localizations.requestMap),
                   onTap: () {
                     WidgetsBinding.instance.addPostFrameCallback((_) {
-                      navigator(
-                          context, MobileRequestMapEdit(url: request?.domainPath, title: request?.hostAndPort?.host));
+                      if (!context.mounted) return;
+                      Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => MobileRequestMapEdit(url: request?.domainPath, title: request?.hostAndPort?.host)));
                     });
                   }),
             ],

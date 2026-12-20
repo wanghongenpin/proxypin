@@ -222,6 +222,7 @@ class ConnectionHandler(
 
             val networkAddress = parts[0]
             val prefixLength = parts[1].toIntOrNull() ?: return false
+            if (prefixLength !in 0..32) return false
 
             val ipBytes = ipToBytes(ip)
             val networkBytes = ipToBytes(networkAddress)
@@ -395,6 +396,8 @@ class ConnectionHandler(
         } catch (e: Exception) {
             val ips = intToIPAddress(destinationIP)
             Log.w(TAG, "Failed to reconnect to $ips:$destinationPort", e)
+            connection.isAbortingConnection = true
+            connection.closeConnection()
         }
     }
 

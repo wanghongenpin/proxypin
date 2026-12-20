@@ -16,7 +16,6 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -495,28 +494,36 @@ class TrafficDb {
         } catch (_) {}
       }
 
-      // Also check decoded bodies on recent rows if under limit.
+      // Also scan text bodies in paginated batches excluding already-matched IDs (#1055)
       if (results.length < limit) {
         final lower = q.toLowerCase();
-        final bodyRows = await db.query(
-          _trafficTable,
-          where: 'request_body IS NOT NULL OR response_body IS NOT NULL',
-          orderBy: 'request_time DESC',
-          limit: 1000,
-        );
-        for (final row in bodyRows) {
-          if (results.length >= limit) break;
-          final id = row['request_id'] as String?;
-          if (id == null || seen.contains(id)) continue;
-          try {
-            final req = _rowToHttpRequest(row);
-            final reqBody = req.bodyAsString.toLowerCase();
-            final resBody = req.response?.bodyAsString.toLowerCase() ?? '';
-            if (reqBody.contains(lower) || resBody.contains(lower)) {
-              results.add(req);
-              seen.add(id);
-            }
-          } catch (_) {}
+        int offset = 0;
+        const batchSize = 250;
+        while (results.length < limit && offset < 2000) {
+          final bodyRows = await db.query(
+            _trafficTable,
+            where: 'request_body IS NOT NULL OR response_body IS NOT NULL',
+            orderBy: 'request_time DESC',
+            limit: batchSize,
+            offset: offset,
+          );
+          if (bodyRows.isEmpty) break;
+          offset += bodyRows.length;
+          for (final row in bodyRows) {
+            if (results.length >= limit) break;
+            final id = row['request_id'] as String?;
+            if (id == null || seen.contains(id)) continue;
+            try {
+              final req = _rowToHttpRequest(row);
+              final reqText = _isTextEditable(req) ? req.bodyAsString.toLowerCase() : '';
+              final res = req.response;
+              final resText = (res != null && _isTextEditable(res)) ? res.bodyAsString.toLowerCase() : '';
+              if (reqText.contains(lower) || resText.contains(lower)) {
+                results.add(req);
+                seen.add(id);
+              }
+            } catch (_) {}
+          }
         }
       }
       return results;
@@ -587,20 +594,25 @@ class TrafficDb {
         }
       }
 
-      // Headers (request & response)
+      // Headers (request & response) — collision-free rebuild
       if (includeHeaders) {
         void replaceHeaders(HttpHeaders headers) {
           final snapshot = Map<String, List<String>>.from(headers.getHeaders());
+          final rebuilt = HttpHeaders();
+          bool changed = false;
           for (final entry in snapshot.entries) {
             final newKey = applyReplace(entry.key, (c) => reqCount += c);
             final newValues = entry.value.map((v) => applyReplace(v, (c) => reqCount += c)).toList();
-            if (!dryRun && (newKey != entry.key || !_listEquals(entry.value, newValues))) {
-              headers.remove(entry.key);
-              headers.remove(newKey);
-              for (final nv in newValues) {
-                headers.add(newKey, nv);
-              }
+            if (newKey != entry.key || !_listEquals(entry.value, newValues)) {
+              changed = true;
             }
+            for (final nv in newValues) {
+              rebuilt.add(newKey, nv);
+            }
+          }
+          if (!dryRun && changed) {
+            headers.clear();
+            headers.addAll(rebuilt);
           }
         }
 
@@ -610,29 +622,33 @@ class TrafficDb {
         }
       }
 
-      // Request body
-      if (includeRequestBody && req.body != null && req.body!.isNotEmpty && req.body!.length <= 5 * 1024 * 1024) {
+      // Request body (skip binary / zstd / >2MB)
+      if (includeRequestBody && _isTextEditable(req)) {
         final original = req.bodyAsString;
         if (original.isNotEmpty) {
           final replaced = applyReplace(original, (c) => reqCount += c);
           if (replaced != original && !dryRun) {
             req.body = utf8.encode(replaced);
             req.headers.remove(HttpHeaders.CONTENT_ENCODING);
+            req.headers.remove('Transfer-Encoding');
             req.headers.contentLength = req.body!.length;
+            req.packageSize = req.body!.length;
           }
         }
       }
 
-      // Response body
+      // Response body (skip binary / zstd / >2MB)
       final res = req.response;
-      if (includeResponseBody && res != null && res.body != null && res.body!.isNotEmpty && res.body!.length <= 5 * 1024 * 1024) {
+      if (includeResponseBody && res != null && _isTextEditable(res)) {
         final original = res.bodyAsString;
         if (original.isNotEmpty) {
           final replaced = applyReplace(original, (c) => reqCount += c);
           if (replaced != original && !dryRun) {
             res.body = utf8.encode(replaced);
             res.headers.remove(HttpHeaders.CONTENT_ENCODING);
+            res.headers.remove('Transfer-Encoding');
             res.headers.contentLength = res.body!.length;
+            res.packageSize = res.body!.length;
           }
         }
       }
@@ -689,6 +705,25 @@ class TrafficDb {
       totalReplacements: totalReplacements,
       updatedDbRows: updatedDbRows,
     );
+  }
+
+  static bool _isTextEditable(HttpMessage m) {
+    final b = m.body;
+    if (b == null || b.isEmpty || b.length > 2 * 1024 * 1024) return false;
+    final enc = (m.headers.contentEncoding ?? '').toLowerCase();
+    if (enc == 'zstd') return false;
+    final ct = m.headers.contentType.toLowerCase();
+    if (ct.startsWith('image/') ||
+        ct.startsWith('video/') ||
+        ct.startsWith('audio/') ||
+        ct.startsWith('font/') ||
+        ct.contains('octet-stream') ||
+        ct.contains('application/pdf') ||
+        ct.contains('application/zip') ||
+        ct.contains('protobuf')) {
+      return false;
+    }
+    return true;
   }
 
   static bool _listEquals(List<String> a, List<String> b) {

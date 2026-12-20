@@ -323,7 +323,10 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
       data.hostAndPort?.host = data.headers.host!;
     }
     await _fixAndroidVpnPort(channelContext, channel, data);
-    data.processInfo ??= await ProcessInfoUtils.getProcessByPort(channel.remoteSocketAddress, data.remoteDomain()!);
+    final domain = data.remoteDomain();
+    if (domain != null) {
+      data.processInfo ??= await ProcessInfoUtils.getProcessByPort(channel.remoteSocketAddress, domain);
+    }
   }
 
   /// 填充 HTTP 消息的通用元数据：包大小、远端地址，以及响应与请求的关联。

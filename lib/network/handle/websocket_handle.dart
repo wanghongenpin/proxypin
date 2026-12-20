@@ -16,6 +16,11 @@ class WebSocketChannelHandler extends ChannelHandler<Uint8List> {
   WebSocketChannelHandler(this.proxyChannel, this.message);
 
   @override
+  void channelInactive(ChannelContext channelContext, Channel channel) {
+    proxyChannel.close();
+  }
+
+  @override
   Future<void> channelRead(ChannelContext channelContext, Channel channel, Uint8List msg) async {
     proxyChannel.writeBytes(msg);
 
@@ -37,6 +42,9 @@ class WebSocketChannelHandler extends ChannelHandler<Uint8List> {
       }
       frame.isFromClient = message is HttpRequest;
 
+      if (message.messages.length >= 1000) {
+        message.messages.removeAt(0);
+      }
       message.messages.add(frame);
       channelContext.listener?.onMessage(channel, message, frame);
       logger.d(

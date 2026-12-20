@@ -56,7 +56,7 @@ class ChunkedDecoder {
             if (sizeHex.isEmpty) continue; // tolerate stray blank line
 
             final int? size = int.tryParse(sizeHex, radix: 16);
-            if (size == null) {
+            if (size == null || size < 0) {
               throw FormatException('Invalid chunk size: "$sizeHex"');
             }
             _remaining = size;

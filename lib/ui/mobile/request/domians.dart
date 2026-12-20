@@ -95,27 +95,29 @@ class DomainListState extends State<DomainList> with AutomaticKeepAliveClientMix
 
   void initFromContainer() {
     for (var request in widget.list) {
-      var hostAndPort = request.hostAndPort!;
+      var hostAndPort = request.hostAndPort;
+      if (hostAndPort == null) continue;
       domainList.add(hostAndPort);
       var list = containerMap[hostAndPort] ??= [];
       list.add(request);
     }
 
-    view = domainList.toList();
+    view = domainList.toList().reversed.toList();
   }
 
   void add(HttpRequest request) {
-    var hostAndPort = request.hostAndPort!;
+    var hostAndPort = request.hostAndPort;
+    if (hostAndPort == null) return;
     domainList.remove(hostAndPort);
     domainList.add(hostAndPort);
 
     var list = containerMap[hostAndPort] ??= [];
     list.add(request);
-    if (showHostAndPort == request.hostAndPort) {
+    if (showHostAndPort == hostAndPort) {
       requestSequenceKey.currentState?.add(request);
     }
 
-    if (!filter(request.hostAndPort!)) {
+    if (!filter(hostAndPort)) {
       return;
     }
 
@@ -190,6 +192,7 @@ class DomainListState extends State<DomainList> with AutomaticKeepAliveClientMix
     if (!changing) {
       changing = true;
       Future.delayed(const Duration(milliseconds: 350), () {
+        if (!mounted) return;
         setState(() {
           changing = false;
         });
@@ -243,9 +246,34 @@ class DomainListState extends State<DomainList> with AutomaticKeepAliveClientMix
     final neutralBadgeBg = isDark ? DarkPalette.countBg : colorScheme.surfaceContainerHighest;
     final firstRequest = value == null || value.isEmpty ? null : value.first;
 
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: InkWell(
+    return Dismissible(
+      key: ValueKey('domain_${hostAndPort.domain}'),
+      direction: DismissDirection.horizontal,
+      background: Container(
+        color: Colors.red.shade600,
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: const Icon(Icons.delete, color: Colors.white),
+      ),
+      secondaryBackground: Container(
+        color: Colors.red.shade600,
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: const Icon(Icons.delete, color: Colors.white),
+      ),
+      onDismissed: (_) {
+        setState(() {
+          var requests = containerMap.remove(hostAndPort);
+          domainList.remove(hostAndPort);
+          view.remove(hostAndPort);
+          if (requests != null) {
+            widget.onRemove?.call(requests);
+          }
+        });
+      },
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: InkWell(
         onLongPress: () => menu(index),
         onTap: () {
           Navigator.push(
@@ -310,6 +338,7 @@ class DomainListState extends State<DomainList> with AutomaticKeepAliveClientMix
               const SizedBox(width: 6),
               Icon(Icons.chevron_right, size: 18, color: mutedColor),
             ],
+            ),
           ),
         ),
       ),
@@ -427,7 +456,7 @@ class DomainListState extends State<DomainList> with AutomaticKeepAliveClientMix
                 setState(() {
                   var requests = containerMap.remove(hostAndPort);
                   domainList.remove(hostAndPort);
-                  view.removeAt(index);
+                  view.remove(hostAndPort);
                   if (requests != null) {
                     widget.onRemove?.call(requests);
                   }

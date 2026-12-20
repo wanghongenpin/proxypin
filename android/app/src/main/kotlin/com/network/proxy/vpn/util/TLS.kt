@@ -15,7 +15,7 @@ object TLS {
         val data = packetData.array()
         if (data[position].toInt() != 0x16 /* handshake */) return false
         if (data[1 + position].toInt() != 0x03) return false
-        return if (data[5 + position].toInt() != 0x01) false else data[9 + position].toInt() == 0x03 && data[10 + position] >= 0x00 && data[1 + position] <= 0x03
+        return if (data[5 + position].toInt() != 0x01) false else data[9 + position].toInt() == 0x03 && (data[10 + position].toInt() and 0xFF) in 0x00..0x03
     }
 
     /**
@@ -31,12 +31,12 @@ object TLS {
         if (limit < (offset + 1)) return null
 
         //read session id
-        val sessionIDLength = buffer[offset++]
+        val sessionIDLength = buffer[offset++].toInt() and 0xFF
         offset += sessionIDLength
 
         //read cipher suites
         if (offset + 2 > limit) return null
-        val cipherSuitesLength = buffer.getShort(offset)
+        val cipherSuitesLength = buffer.getShort(offset).toInt() and 0xFFFF
         offset += 2
         offset += cipherSuitesLength
 
@@ -49,31 +49,30 @@ object TLS {
         //read Extensions
         if (offset + 2 > limit) return null
 
-        val extensionsLength = buffer.getShort(offset)
+        val extensionsLength = buffer.getShort(offset).toInt() and 0xFFFF
         offset += 2
         if (offset + extensionsLength > limit) return null
 
         var end: Int = offset + extensionsLength
         end = min(end, limit)
         while (offset + 4 <= end) {
-            val extensionType = buffer.getShort(offset)
-            val extensionLength = buffer.getShort(offset + 2)
+            val extensionType = buffer.getShort(offset).toInt() and 0xFFFF
+            val extensionLength = buffer.getShort(offset + 2).toInt() and 0xFFFF
             offset += 4
+            if (offset + extensionLength > end) return null
             //server_name
-            if (extensionType.toInt() == 0) {
-                if (offset + 5 > limit) return null
-                val serverNameListLength = buffer.getShort(offset)
+            if (extensionType == 0) {
+                if (offset + 5 > end) return null
+                val serverNameListLength = buffer.getShort(offset).toInt() and 0xFFFF
                 offset += 2
-                if (offset > limit) return null
-                if (offset + serverNameListLength > limit) return null
+                if (offset + serverNameListLength > end) return null
 
-                val serverNameType = buffer[offset++]
-                val serverNameLength = buffer.getShort(offset)
+                val serverNameType = buffer[offset++].toInt() and 0xFF
+                val serverNameLength = buffer.getShort(offset).toInt() and 0xFFFF
                 offset += 2
-                if (offset > limit || serverNameType.toInt() != 0) return null
-                if (offset + serverNameLength > limit) return null
-                val serverNameBytes = ByteArray(serverNameLength.toInt())
-                buffer.get(serverNameBytes)
+                if (serverNameType != 0 || offset + serverNameLength > end) return null
+                val serverNameBytes = ByteArray(serverNameLength)
+                for (i in 0 until serverNameLength) serverNameBytes[i] = buffer[offset + i]
                 return String(serverNameBytes)
             } else {
                 offset += extensionLength

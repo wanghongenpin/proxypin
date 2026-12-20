@@ -70,12 +70,14 @@ class HttpParse {
           break;
         }
         var header = _splitHeader(line);
-        headers.add(header[0], header[1]);
+        if (header.length == 2) {
+          headers.add(header[0], header[1]);
+        }
       }
     }
 
     //\r\n \r\n结束
-    return _isLineEnd(data, data.readerIndex - 4) && _isLineEnd(data, data.readerIndex - 2);
+    return data.readerIndex >= 4 && _isLineEnd(data, data.readerIndex - 4) && _isLineEnd(data, data.readerIndex - 2);
   }
 
   //是否行结束
@@ -90,10 +92,12 @@ class HttpParse {
       if (data[i] == HttpConstants.colon) {
         headers.add(String.fromCharCodes(data.sublist(0, i)));
 
-        if (data[i + 1] == HttpConstants.sp) {
+        if (i + 1 < data.length && data[i + 1] == HttpConstants.sp) {
           headers.add(String.fromCharCodes(data.sublist(i + 2)));
-        } else {
+        } else if (i + 1 < data.length) {
           headers.add(String.fromCharCodes(data.sublist(i + 1)));
+        } else {
+          headers.add('');
         }
         break;
       }

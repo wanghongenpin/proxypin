@@ -47,9 +47,9 @@ class _BreakpointExecutorState extends State<BreakpointExecutor> {
       proxyServer: ProxyServer.current,
       source: RequestEditorSource.breakpointRequest,
       onExecuteRequest: (newRequest) async {
-        if (Navigator.canPop(context)) {
+        RequestBreakpointInterceptor.instance.resumeRequest(widget.requestId, newRequest);
+        if (mounted && Navigator.canPop(context)) {
           Navigator.pop(context, newRequest);
-          RequestBreakpointInterceptor.instance.resumeRequest(widget.requestId, newRequest);
         }
       },
     );
@@ -62,9 +62,9 @@ class _BreakpointExecutorState extends State<BreakpointExecutor> {
       proxyServer: ProxyServer.current,
       source: RequestEditorSource.breakpointResponse,
       onExecuteResponse: (newResponse) async {
-        if (Navigator.canPop(context)) {
+        RequestBreakpointInterceptor.instance.resumeResponse(widget.requestId, newResponse);
+        if (mounted && Navigator.canPop(context)) {
           Navigator.pop(context, newResponse);
-          RequestBreakpointInterceptor.instance.resumeResponse(widget.requestId, newResponse);
         }
       },
     );

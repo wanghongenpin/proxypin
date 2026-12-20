@@ -127,6 +127,14 @@ abstract class HttpMessage {
     return mediaType.charset ?? MediaType.defaultCharset(mediaType);
   }
 
+  /// Safe UI preview string avoiding synchronous freezes on payloads > 2MB (#701, #986, #839).
+  String getBodyPreviewString({int maxBytes = 2 * 1024 * 1024, String? charset}) {
+    if (body != null && body!.length > maxBytes) {
+      return '[Large body: ${(body!.length / 1024 / 1024).toStringAsFixed(2)} MB — use export/download to view full content]';
+    }
+    return getBodyString(charset: charset);
+  }
+
   ///获取消息
   String get bodyAsString {
     return getBodyString(charset: 'utf-8');
@@ -139,11 +147,6 @@ abstract class HttpMessage {
 
     if (_bodyString != null) {
       return _bodyString!;
-    }
-
-    // Avoid synchronous UI freezes/OOM on huge payloads (#701, #986, #839)
-    if (body!.length > 2 * 1024 * 1024) {
-      return '[Large body: ${(body!.length / 1024 / 1024).toStringAsFixed(2)} MB — use export/download to view full content]';
     }
 
     charset ??= this.charset;
@@ -180,12 +183,13 @@ abstract class HttpMessage {
     List<int> rawBody = body!;
     if (headers.contentEncoding == 'zstd') {
       rawBody = await zstdDecode(body!) ?? [];
-      if (charset == 'utf-8' || charset == 'utf8') {
-        _bodyString = utf8.decode(rawBody);
-      } else {
-        _bodyString = String.fromCharCodes(rawBody);
+      final decoded = (charset == 'utf-8' || charset == 'utf8')
+          ? utf8.decode(rawBody)
+          : String.fromCharCodes(rawBody);
+      if (rawBody.length <= 2 * 1024 * 1024) {
+        _bodyString = decoded;
       }
-      return _bodyString!;
+      return decoded;
     }
 
     return getBodyString();

@@ -47,7 +47,11 @@ class ProcessInfoPlugin : AndroidFlutterPlugin() {
 
                 "getRemoteAddressByPort" -> {
                     val port = call.argument<Int>("port")
-                    result.success(processInfoManager.getRemoteAddressByPort(port!!))
+                    if (port != null) {
+                        result.success(processInfoManager.getRemoteAddressByPort(port))
+                    } else {
+                        result.error("INVALID_ARGUMENT", "Port is null", null)
+                    }
                 }
 
                 else -> {

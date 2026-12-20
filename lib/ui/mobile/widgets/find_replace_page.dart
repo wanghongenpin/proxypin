@@ -132,6 +132,17 @@ class _FindReplacePageState extends State<FindReplacePage> {
               ..value = replace
               ..useRegex = _useRegex;
             await manager.addRule(hdrReqRule, [hdrItem]);
+            final hdrResRule = RequestRewriteRule(
+              enabled: true,
+              name: 'Global Response Header Replace: $find',
+              url: '.*',
+              type: RuleType.responseUpdate,
+            );
+            final hdrResItem = RewriteItem(RewriteType.updateHeader, true)
+              ..key = find
+              ..value = replace
+              ..useRegex = _useRegex;
+            await manager.addRule(hdrResRule, [hdrResItem]);
           }
           await manager.flushRequestRewriteConfig();
         }

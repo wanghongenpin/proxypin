@@ -326,12 +326,14 @@ class RewriteReplaceState extends State<MobileRewriteReplace> {
           SizedBox(
               width: 120,
               child: DropdownButtonFormField<String>(
-                  initialValue: rewriteItem.method?.name ?? 'GET',
+                  initialValue: const ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'].contains(rewriteItem.method?.name)
+                      ? rewriteItem.method!.name
+                      : 'GET',
                   focusColor: Colors.transparent,
                   itemHeight: 48,
                   decoration: const InputDecoration(
                       contentPadding: EdgeInsets.all(10), isDense: true, border: InputBorder.none),
-                  items: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']
+                  items: const ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']
                       .map((e) => DropdownMenuItem(
                           value: e, child: Text(e, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500))))
                       .toList(),

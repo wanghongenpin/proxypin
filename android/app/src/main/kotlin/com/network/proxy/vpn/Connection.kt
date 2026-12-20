@@ -129,10 +129,12 @@ class Connection(
     /**
      * buffer has more data for vpn client
      */
+    @Synchronized
     fun hasReceivedData(): Boolean {
         return receivingStream.size() > 0
     }
 
+    @Synchronized
     fun hasDataToSend(): Boolean {
         return sendingStream.size() > 0
     }

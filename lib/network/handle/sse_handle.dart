@@ -75,8 +75,11 @@ class SseChannelHandler extends ChannelHandler<Uint8List> {
   @override
   void channelInactive(ChannelContext channelContext, Channel channel) {
     // h2 转换：上游关闭意味着事件流结束，补发 END_STREAM 让客户端正常收尾
-    if (wrapHttp2Data && !_endStreamSent) {
+    if (wrapHttp2Data && !_endStreamSent && message.streamId != null) {
       _writeDataFrames(Uint8List(0), endStream: true);
+      channelContext.completeTranslatedResponse();
+    } else if (!wrapHttp2Data) {
+      proxyChannel.close();
     }
     if (_encoded != null) {
       _decodeEncoded(channelContext, channel);
@@ -138,6 +141,9 @@ class SseChannelHandler extends ChannelHandler<Uint8List> {
   void _publish(ChannelContext channelContext, Channel channel, List<WebSocketFrame> frames) {
     for (final WebSocketFrame frame in frames) {
       frame.isFromClient = message is HttpRequest;
+      if (message.messages.length >= 1000) {
+        message.messages.removeAt(0);
+      }
       message.messages.add(frame);
       channelContext.listener?.onMessage(channel, message, frame);
       logger.d(

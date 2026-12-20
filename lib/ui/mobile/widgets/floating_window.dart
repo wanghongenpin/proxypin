@@ -94,8 +94,10 @@ class _FloatingWindowState extends State<FloatingWindow> with TickerProviderStat
               setState(() {});
             },
             onPanEnd: (d) {
-              right = getValue(right, maxX);
-              top = getValue(top, maxY);
+              setState(() {
+                right = getValue(right, maxX);
+                top = getValue(top, maxY);
+              });
             },
             child: widget.child,
           ),

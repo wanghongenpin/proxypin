@@ -136,7 +136,7 @@ class RequestRewriteManager {
     String rewritePath = "${separator}rewrite$separator${RandomUtil.randomString(16)}.json";
     var file = File(home.path + rewritePath);
     await file.create(recursive: true);
-    file.writeAsString(jsonEncode(items.map((e) => e.toJson()).toList()));
+    await file.writeAsString(jsonEncode(items.map((e) => e.toJson()).toList()));
     rule.rewritePath = rewritePath;
 
     rules.add(rule);
@@ -169,7 +169,9 @@ class RequestRewriteManager {
   }
 
   Future<void> removeIndex(List<int> indexes) async {
-    for (var i in indexes) {
+    final sorted = List<int>.of(indexes)..sort((a, b) => b.compareTo(a));
+    for (var i in sorted) {
+      if (i < 0 || i >= rules.length) continue;
       var rule = rules.removeAt(i);
       rewriteItemsCache.remove(rule); //删除缓存
       if (rule.rewritePath != null) {

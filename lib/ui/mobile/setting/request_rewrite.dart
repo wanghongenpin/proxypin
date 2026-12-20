@@ -384,7 +384,10 @@ class _RequestRuleListState extends State<RequestRuleList> {
                 onPressed: () async {
                   await widget.requestRewrites.removeIndex([index]);
                   widget.requestRewrites.flushRequestRewriteConfig();
-                  if (mounted) FlutterToastr.show(localizations.deleteSuccess, context);
+                  if (mounted) {
+                    setState(() {});
+                    FlutterToastr.show(localizations.deleteSuccess, context);
+                  }
                 }),
             Container(color: Theme.of(ctx).hoverColor, height: 8),
             TextButton(

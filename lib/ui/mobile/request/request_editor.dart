@@ -275,6 +275,11 @@ class RequestEditorState extends State<MobileRequestEditor> with SingleTickerPro
     HttpRequest req = HttpRequest(currentState.requestMethod, Uri.parse(url).toString(),
         protocolVersion: request?.protocolVersion ?? 'HTTP/1.1');
     if (request != null) req.requestId = request!.requestId;
+    try {
+      req.hostAndPort = HostAndPort.of(url);
+    } catch (_) {
+      req.hostAndPort = request?.hostAndPort;
+    }
     req.headers.addAll(headers);
     req.body = bodyBytes;
     return req;
@@ -521,7 +526,9 @@ class _HttpState extends State<_HttpWidget> with SingleTickerProviderStateMixin,
   void initState() {
     super.initState();
     message = widget.message;
-    body = CodeForgeController()..text = widget.message?.bodyAsString ?? '';
+    final initText = widget.message?.getBodyPreviewString() ?? '';
+    body = CodeForgeController()..text = initText;
+    _plainBodyCtrl.text = initText;
     _bodyLanguage = _resolveLanguage(widget.message);
     _loadFormData(widget.message);
     _innerTab = TabController(length: _hasParamsTab ? 3 : 2, vsync: this, initialIndex: _hasParamsTab ? 1 : 0);
@@ -542,7 +549,9 @@ class _HttpState extends State<_HttpWidget> with SingleTickerProviderStateMixin,
 
   void change(HttpMessage? message) {
     this.message = message;
-    body?.text = message?.bodyAsString ?? '';
+    final text = message?.getBodyPreviewString() ?? '';
+    body?.text = text;
+    _plainBodyCtrl.text = text;
     _bodyLanguage = _resolveLanguage(message);
     _loadFormData(message);
     headerKey.currentState?.refreshParam(message?.headers.getHeaders());
@@ -593,7 +602,7 @@ class _HttpState extends State<_HttpWidget> with SingleTickerProviderStateMixin,
     for (final entry in _bodyLanguageToContentType.entries) {
       if (entry.value == ct) return entry.key;
     }
-    return _BodyLanguage.json;
+    return _BodyLanguage.raw;
   }
 
   @override
@@ -903,6 +912,7 @@ class _HttpState extends State<_HttpWidget> with SingleTickerProviderStateMixin,
     }
     if (formatted != text) {
       controller.text = formatted;
+      if (_usePlainEditor) _plainBodyCtrl.text = formatted;
     }
   }
 }

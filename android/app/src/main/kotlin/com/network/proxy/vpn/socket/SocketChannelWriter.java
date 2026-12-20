@@ -132,7 +132,7 @@ public class SocketChannelWriter {
 			Log.i(TAG, buffer.remaining() + " bytes unwritten for " + channel);
 
 			// Put the remaining data from the buffer back into the session
-			connection.setSendingData(buffer.compact());
+			connection.setSendingData(buffer);
 
 			// Subscribe to WRITE events, so we know when this is ready to resume.
 			connection.subscribeKey(SelectionKey.OP_WRITE);

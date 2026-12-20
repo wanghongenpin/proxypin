@@ -98,7 +98,7 @@ public class SocketNIODataService implements Runnable {
 		boolean gotLock = nioSelectionLock.tryLock();
 
 		if (!gotLock) {
-			connection.getSelectionKey().selector().wakeup();
+			selector.wakeup();
 		} else {
 			nioSelectionLock.unlock();
 		}
@@ -131,6 +131,9 @@ public class SocketNIODataService implements Runnable {
 					Log.e(TAG, e.toString());
 				}
 				continue;
+			} catch (ClosedSelectorException ex) {
+				Log.i(TAG, "Selector closed");
+				break;
 			} catch (InterruptedException ex) {
 				Log.i(TAG, "Select() interrupted");
 			} finally {
@@ -151,6 +154,10 @@ public class SocketNIODataService implements Runnable {
 				while (iterator.hasNext()) {
 					SelectionKey key = iterator.next();
 					Connection connection = ((Connection) key.attachment());
+					if (connection == null) {
+						iterator.remove();
+						continue;
+					}
 					synchronized (connection) { // Sessions are locked during processing (no VPN data races)
 						try {
 							processSelectionKey(key);
@@ -160,6 +167,8 @@ public class SocketNIODataService implements Runnable {
 							synchronized (key) {
 								key.cancel();
 							}
+							connection.setAbortingConnection(true);
+							connection.closeConnection();
 						}
 					}
 

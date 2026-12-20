@@ -52,7 +52,7 @@ class MethodPopupMenu extends StatelessWidget {
       isDense: true,
       focusColor: Colors.transparent,
       underline: const SizedBox(),
-      value: value,
+      value: value == HttpMethod.connect ? null : value,
       onChanged: onChanged,
       items: items,
     );

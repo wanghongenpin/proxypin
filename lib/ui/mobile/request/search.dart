@@ -15,6 +15,7 @@
  */
 import 'package:flutter/material.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
+import 'package:proxypin/ui/component/model/search_model.dart';
 import 'package:proxypin/ui/component/search_condition.dart';
 
 import '../../component/traffic_search.dart';
@@ -54,7 +55,11 @@ class MobileSearchState extends TrafficSearchState<MobileSearch> {
             textInputAction: TextInputAction.search,
             onTapOutside: (event) => FocusManager.instance.primaryFocus?.unfocus(),
             onChanged: changeKeyword,
-            onFieldSubmitted: (_) => submitSearch(),
+            onFieldSubmitted: (val) {
+              final kw = val.trim();
+              if (kw.isNotEmpty) widget.config?.addSearchHistory(kw);
+              submitSearch();
+            },
             decoration: InputDecoration(
                 border: InputBorder.none,
                 prefixIcon: InkWell(
@@ -82,12 +87,12 @@ class MobileSearchState extends TrafficSearchState<MobileSearch> {
   }
 
   @override
-  void submitSearch() {
-    final kw = keywordController.text.trim();
+  void applySearch(SearchModel model) {
+    final kw = (model.keyword ?? '').trim();
     if (kw.isNotEmpty) {
       widget.config?.addSearchHistory(kw);
     }
-    super.submitSearch();
+    super.applySearch(model);
   }
 
   void showSearch() {

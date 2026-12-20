@@ -36,23 +36,18 @@ import 'package:proxypin/network/http/http_client.dart';
 import 'package:proxypin/mcp/mcp_service.dart';
 import 'package:proxypin/storage/histories.dart';
 import 'package:proxypin/storage/traffic_db.dart';
-import 'package:proxypin/ui/component/memory_cleanup.dart';
 import 'package:proxypin/ui/component/multi_select_controller.dart';
-import 'package:proxypin/ui/component/svg_icon.dart';
 import 'package:proxypin/ui/component/utils.dart';
-import 'package:proxypin/ui/toolbox/toolbox.dart';
 import 'package:proxypin/ui/configuration.dart';
 import 'package:proxypin/ui/content/panel.dart';
 import 'package:proxypin/ui/launch/launch.dart';
 import 'package:proxypin/ui/mobile/menu/drawer.dart';
-import 'package:proxypin/ui/mobile/menu/bottom_navigation.dart';
 import 'package:proxypin/ui/mobile/menu/menu.dart';
 import 'package:proxypin/ui/mobile/request/history.dart';
 import 'package:proxypin/ui/mobile/request/list.dart';
 import 'package:proxypin/ui/mobile/request/search.dart';
 import 'package:proxypin/ui/mobile/widgets/pip.dart';
 import 'package:proxypin/ui/mobile/widgets/remote_device.dart';
-import 'package:proxypin/ui/mobile/widgets/root_capture_sheet.dart';
 import 'package:proxypin/utils/ip.dart';
 import 'package:proxypin/utils/lang.dart';
 import 'package:proxypin/utils/listenable_list.dart';
@@ -166,7 +161,8 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
 
     // MCP 局域网服务：启用时随抓包一起启动，clear_session 同步清空界面列表
     McpService.instance.clearUiSession = () async {
-      MobileApp.requestStateKey.currentState?.clean();
+      // Never wipe permanent SQLite DB from remote MCP call
+      MobileApp.requestStateKey.currentState?.clean(clearDb: false);
     };
     if (widget.appConfiguration.mcpEnabled) {
       McpService.instance.attach(proxyServer, existing: MobileApp.container.source);
@@ -244,9 +240,6 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
   int exitTime = 0;
 
   var requestPageNavigatorKey = GlobalKey<NavigatorState>();
-  var configNavigatorKey = GlobalKey<NavigatorState>();
-  var toolboxNavigatorKey = GlobalKey<NavigatorState>();
-  var settingNavigatorKey = GlobalKey<NavigatorState>();
 
   @override
   Widget build(BuildContext context) {
@@ -254,20 +247,6 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
       NavigatorPage(
           navigatorKey: requestPageNavigatorKey,
           child: RequestPage(proxyServer: proxyServer, appConfiguration: widget.appConfiguration)),
-      NavigatorPage(
-          navigatorKey: toolboxNavigatorKey,
-          child: Scaffold(
-              appBar: PreferredSize(
-                  preferredSize: const Size.fromHeight(42),
-                  child: AppBar(
-                      title: Text(localizations.toolbox,
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w400)),
-                      centerTitle: true)),
-              body: Toolbox(proxyServer: proxyServer))),
-      NavigatorPage(navigatorKey: configNavigatorKey, child: ConfigPage(proxyServer: proxyServer)),
-      NavigatorPage(
-          navigatorKey: settingNavigatorKey,
-          child: SettingPage(proxyServer: proxyServer, appConfiguration: widget.appConfiguration)),
     ];
 
     // Bottom navigation bar removed; left side drawer is always enabled.
@@ -303,22 +282,8 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
         child: ValueListenableBuilder<int>(
             valueListenable: _selectIndex,
             builder: (context, index, child) {
-              var theme = Theme.of(context);
-              return Scaffold(
-                  body: IndexedStack(index: index, children: navigationView),
-                  // 实心底导航（放弃毛玻璃：真机上模糊效果不明显，且 extendBody 会引入一系列页尾遮挡问题）
-                  bottomNavigationBar: null);
+              return Scaffold(body: navigationView.first);
             }));
-  }
-
-  /// 底导航项：设计稿线条 SVG 图标，选中主色 / 未选中灰
-  BottomNavigationBarItem _navItem(BuildContext context, String icon, String label, bool selected) {
-    var theme = Theme.of(context);
-    return BottomNavigationBarItem(
-        tooltip: label,
-        icon: SvgIcon(icon,
-            size: 20, color: selected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
-        label: label);
   }
 
   @override
@@ -480,6 +445,7 @@ class RequestPageState extends State<RequestPage> {
                         key: MobileApp.requestStateKey,
                         proxyServer: proxyServer,
                         list: MobileApp.container,
+                        persistToDb: true,
                         selectionController: MobileApp.multiSelectController))
               ]);
             }),
@@ -601,12 +567,12 @@ class _MobileAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   Future<void> _onClear(BuildContext context, AppLocalizations localizations) async {
     if (!appConfiguration.clearConfirm) {
-      MobileApp.requestStateKey.currentState?.clean();
+      MobileApp.requestStateKey.currentState?.clean(clearDb: true);
       return;
     }
 
     showConfirmDialog(context, title: localizations.clearConfirm, onConfirm: () {
-      MobileApp.requestStateKey.currentState?.clean();
+      MobileApp.requestStateKey.currentState?.clean(clearDb: true);
     });
   }
 

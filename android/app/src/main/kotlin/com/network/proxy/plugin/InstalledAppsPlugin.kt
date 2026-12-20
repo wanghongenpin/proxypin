@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
  */
 class InstalledAppsPlugin : AndroidFlutterPlugin() {
     var channel: MethodChannel? = null
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     companion object {
         const val CHANNEL = "com.proxy/installedApps"
@@ -30,13 +31,12 @@ class InstalledAppsPlugin : AndroidFlutterPlugin() {
                     val packageNamePrefix = call.argument<String>("packageNamePrefix") ?: ""
                     val includeSystemApps = call.argument<Boolean>("includeSystemApps") ?: false
                     Thread {
-                        result.success(
-                            getInstalledApps(
-                                withIcon,
-                                packageNamePrefix,
-                                includeSystemApps
-                            )
-                        )
+                        try {
+                            val apps = getInstalledApps(withIcon, packageNamePrefix, includeSystemApps)
+                            mainHandler.post { result.success(apps) }
+                        } catch (e: Exception) {
+                            mainHandler.post { result.error("APP_LIST_ERROR", e.message, null) }
+                        }
                     }.start()
                 }
 
@@ -86,17 +86,18 @@ class InstalledAppsPlugin : AndroidFlutterPlugin() {
         if (withIcon) {
             // 使用线程池并发加载图标，提升性能
             val threadPoolExecutor = Executors.newFixedThreadPool(3)
-            installedApps.map { app ->
-                val task: Callable<ProcessInfo> = Callable {
-                    ProcessInfo.create(packageManager, app, withIcon)
+            return try {
+                installedApps.map { app ->
+                    val task: Callable<ProcessInfo> = Callable {
+                        ProcessInfo.create(packageManager, app, withIcon)
+                    }
+                    threadPoolExecutor.submit(task)
+                }.map { future ->
+                    future.get()
                 }
-                threadPoolExecutor.submit(task)
-            }.map { future ->
-                future.get()
-            }.let {
+            } finally {
                 threadPoolExecutor.shutdown()
                 threadPoolExecutor.awaitTermination(3, TimeUnit.SECONDS)
-                return it
             }
         } else {
             // 不需要图标，直接创建ProcessInfo对象

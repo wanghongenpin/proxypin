@@ -111,8 +111,8 @@ class ProxyVpnService : VpnService(), ProtectSocket {
             proxyPort: Int? = port,
             allowApps: ArrayList<String>? = this.allowApps,
             disallowApps: ArrayList<String>? = this.disallowApps,
-            setSystemProxy: Boolean = true,
-            proxyPassDomains: ArrayList<String>? = null
+            setSystemProxy: Boolean = this.setSystemProxy,
+            proxyPassDomains: ArrayList<String>? = this.proxyPassDomains
         ): Intent {
             return Intent(context, ProxyVpnService::class.java).also {
                 it.putExtra(PROXY_HOST_KEY, proxyHost)
@@ -153,9 +153,14 @@ class ProxyVpnService : VpnService(), ProtectSocket {
         }
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
+    override fun onRevoke() {
         disconnect()
+        super.onRevoke()
+    }
+
+    override fun onDestroy() {
+        disconnect()
+        super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -206,7 +211,9 @@ class ProxyVpnService : VpnService(), ProtectSocket {
         stopTunnelLocked()
         releaseWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
+        ProtectSocketHolder.setProtectSocket(null)
         vpnConfig = null
+        stopSelf()
     }
 
     private fun connect(
@@ -638,16 +645,23 @@ class ProxyVpnService : VpnService(), ProtectSocket {
 
         val packages = config.allowPackages?.filter { it != baseContext.packageName }
         if (packages?.isNotEmpty() == true) {
-            packages.forEach {
-                build.addAllowedApplication(it)
+            packages.forEach { pkg ->
+                try {
+                    build.addAllowedApplication(pkg)
+                } catch (e: Exception) {
+                    Log.w("ProxyVpnService", "Skipping unavailable allowed app: $pkg", e)
+                }
             }
         } else {
             build.addDisallowedApplication(baseContext.packageName)
-        }
-
-        config.disallowPackages?.forEach {
-            if (packages?.contains(it) == true) return@forEach
-            build.addDisallowedApplication(it)
+            config.disallowPackages?.forEach { pkg ->
+                if (pkg == baseContext.packageName) return@forEach
+                try {
+                    build.addDisallowedApplication(pkg)
+                } catch (e: Exception) {
+                    Log.w("ProxyVpnService", "Skipping unavailable disallowed app: $pkg", e)
+                }
+            }
         }
 
         build.setConfigureIntent(

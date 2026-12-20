@@ -24,10 +24,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Flutter (stable)
+      - name: Setup Flutter (3.47.9)
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.47.9'
           cache: true
 
       - name: Verify Flutter & Dart versions

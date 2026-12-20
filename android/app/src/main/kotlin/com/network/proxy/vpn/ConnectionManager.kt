@@ -142,11 +142,16 @@ class ConnectionManager private constructor() : CloseableConnection {
         connection.channel = channel
 
         // Initiate connection early to reduce latency
-        val ips = PacketUtil.intToIPAddress(ip)
-        val socketAddress: SocketAddress = InetSocketAddress(ips, port)
-        channel.connect(socketAddress)
-        connection.isConnected = channel.isConnected
-        table[keys] = connection
+        try {
+            val ips = PacketUtil.intToIPAddress(ip)
+            val socketAddress: SocketAddress = InetSocketAddress(ips, port)
+            channel.connect(socketAddress)
+            connection.isConnected = channel.isConnected
+            table[keys] = connection
+        } catch (e: Exception) {
+            try { channel.close() } catch (_: Exception) {}
+            throw e
+        }
 
         return connection
     }

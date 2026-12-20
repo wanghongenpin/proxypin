@@ -83,6 +83,21 @@ abstract class Http2Codec<T extends HttpMessage> implements Codec<T, T> {
     List<int>? forward = result.forward == null ? null : List.of(result.forward!);
 
     while (byteBuf.isReadable()) {
+      if (byteBuf.readableBytes() >= FrameReader.headerLength) {
+        final ri = byteBuf.readerIndex;
+        final rawLen = (byteBuf.get(ri) << 16) | (byteBuf.get(ri + 1) << 8) | byteBuf.get(ri + 2);
+        final rawType = byteBuf.get(ri + 3);
+        if (rawType >= FrameType.values.length) {
+          if (byteBuf.readableBytes() < FrameReader.headerLength + rawLen) {
+            result.forward = forward;
+            result.isDone = false;
+            return result;
+          }
+          byteBuf.skipBytes(FrameReader.headerLength + rawLen);
+          byteBuf.clearRead();
+          continue;
+        }
+      }
       FrameHeader? frameHeader = FrameReader.readFrameHeader(byteBuf);
       // logger.d(
       //     "frameHeader streamId: ${frameHeader?.streamIdentifier} frame ${frameHeader?.type.name} ${frameHeader?.length} ${byteBuf.readableBytes()}");
@@ -613,7 +628,7 @@ abstract class Http2Codec<T extends HttpMessage> implements Codec<T, T> {
     // 整体累积仍是 O(N²)（每次 toBytes 分配 sum 大 buffer），但常数更小。
     if (message.body == null) {
       message.body = data;
-    } else {
+    } else if (message.body!.length + data.length <= 16 * 1024 * 1024) {
       final builder = BytesBuilder(copy: false)
         ..add(message.body!)
         ..add(data);

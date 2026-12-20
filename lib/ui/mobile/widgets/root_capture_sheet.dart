@@ -81,7 +81,15 @@ class _RootCaptureSheetState extends State<RootCaptureSheet> {
       } else {
         // Ensure proxy server is listening on configured port before redirecting packets.
         if (!widget.proxyServer.isRunning) {
-          await widget.proxyServer.start();
+          try {
+            await widget.proxyServer.start();
+          } catch (e) {
+            if (mounted) {
+              setState(() => _statusMessage = 'Failed to start local proxy server: $e');
+              FlutterToastr.show('Proxy start failed: $e', context);
+            }
+            return;
+          }
         }
         // Stop VPN mode if active so VPN & Root capture never conflict.
         if (Vpn.isVpnStarted) {

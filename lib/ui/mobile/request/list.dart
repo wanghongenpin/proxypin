@@ -36,8 +36,15 @@ class RequestListWidget extends StatefulWidget {
   final ProxyServer proxyServer;
   final ListenableList<HttpRequest>? list;
   final MultiSelectController selectionController;
+  final bool persistToDb;
 
-  const RequestListWidget({super.key, required this.proxyServer, this.list, required this.selectionController});
+  const RequestListWidget({
+    super.key,
+    required this.proxyServer,
+    this.list,
+    required this.selectionController,
+    this.persistToDb = false,
+  });
 
   @override
   State<StatefulWidget> createState() {
@@ -129,7 +136,7 @@ class RequestListState extends State<RequestListWidget> {
     container.removeWhere((element) => list.contains(element));
     requestSequenceKey.currentState?.remove(list);
     RequestRowState.removeAutoReadByIds(ids);
-    TrafficDb.instance.deleteRequests(ids);
+    if (widget.persistToDb) TrafficDb.instance.deleteRequests(ids);
   }
 
   ///全部请求删除
@@ -138,7 +145,7 @@ class RequestListState extends State<RequestListWidget> {
     container.removeWhere((element) => list.contains(element));
     domainListKey.currentState?.remove(list);
     RequestRowState.removeAutoReadByIds(ids);
-    TrafficDb.instance.deleteRequests(ids);
+    if (widget.persistToDb) TrafficDb.instance.deleteRequests(ids);
   }
 
   /// Reload UI lists from persisted SQLite DB container.
@@ -163,15 +170,17 @@ class RequestListState extends State<RequestListWidget> {
     return requestSequenceKey.currentState?.currentView();
   }
 
-  ///清理 (ONLY triggered explicitly by user)
-  void clean() {
+  ///清理 (clearDb MUST be true ONLY on explicit user Clear action)
+  void clean({bool clearDb = false}) {
     setState(() {
       RequestRowState.removeAutoReadByIds(container.map((request) => request.requestId));
       container.clear();
       domainListKey.currentState?.clean();
       requestSequenceKey.currentState?.clean();
     });
-    TrafficDb.instance.clearAllRequests();
+    if (widget.persistToDb && clearDb) {
+      TrafficDb.instance.clearAllRequests();
+    }
   }
 
   ///清理早期数据 (disabled: traffic stays permanently in DB until user deletes it)

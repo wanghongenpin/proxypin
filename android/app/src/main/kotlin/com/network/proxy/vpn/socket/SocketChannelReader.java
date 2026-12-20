@@ -149,7 +149,7 @@ class SocketChannelReader {
         if (packetBody != null && packetBody.length > 0) {
             long unAck = connection.getSendNext();
             long nextUnAck = connection.getSendNext() + packetBody.length;
-            connection.setSendNext((int) nextUnAck);
+            connection.setSendNext(nextUnAck & 0xFFFFFFFFL);
             //we need this data later on for retransmission
 //            connection.setUnackData(packetBody);
 //            connection.setResendPacketCounter(0);

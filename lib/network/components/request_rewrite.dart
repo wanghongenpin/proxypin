@@ -39,6 +39,38 @@ class RequestRewriteInterceptor extends Interceptor {
 
   RequestRewriteInterceptor._();
 
+  static String _replaceAllWithGroups(String input, RegExp regExp, String replacement, {required bool useRegex}) {
+    return input.replaceAllMapped(regExp, (match) {
+      if (useRegex && replacement.contains(r'$')) {
+        return replacement.replaceAllMapped(RegExp(r'\$(\d+)'), (g) {
+          final idx = int.tryParse(g.group(1)!);
+          if (idx != null && idx <= match.groupCount) {
+            return match.group(idx) ?? '';
+          }
+          return g.group(0)!;
+        });
+      }
+      return replacement;
+    });
+  }
+
+  static bool _isTextEditableBody(HttpMessage message) {
+    final b = message.body;
+    if (b == null || b.isEmpty || b.length > 5 * 1024 * 1024) return false;
+    final ct = message.headers.contentType.toLowerCase();
+    if (ct.startsWith('image/') ||
+        ct.startsWith('video/') ||
+        ct.startsWith('audio/') ||
+        ct.startsWith('font/') ||
+        ct.contains('octet-stream') ||
+        ct.contains('application/pdf') ||
+        ct.contains('application/zip') ||
+        ct.contains('protobuf')) {
+      return false;
+    }
+    return true;
+  }
+
   /// 构造 RegExp；若未启用正则则自动转义为字面量匹配，若 pattern 不合法则回退为字面量匹配
   static RegExp _toRegExp(String pattern, {bool useRegex = true, bool caseSensitive = true}) {
     if (!useRegex) {
@@ -210,7 +242,7 @@ class RequestRewriteInterceptor extends Interceptor {
             var line = "${entry.key}=${entry.value}";
 
             if (regExp.hasMatch(line)) {
-              line = line.replaceAll(regExp, item.value ?? '');
+              line = _replaceAllWithGroups(line, regExp, item.value ?? '', useRegex: item.useRegex);
               var pair = line.splitFirst(HttpConstants.equal);
               if (pair.first != entry.key) queryParameters.remove(entry.key);
 
@@ -237,25 +269,11 @@ class RequestRewriteInterceptor extends Interceptor {
   //修改消息
   Future<void> _updateMessage(HttpMessage message, RewriteItem item) async {
     if (item.type == RewriteType.updateBody && message.body != null) {
-      // Skip regex rewrite on very large bodies (> 5MB) to prevent OOM / UI freeze (#674, #701)
-      if (message.body!.length > 5 * 1024 * 1024) {
-        logger.w('Skip updateBody rewrite on large body (${message.body!.length} bytes)');
+      if (item.key == null || !_isTextEditableBody(message)) {
         return;
       }
-      final replacement = item.value ?? '';
-      String body = (await message.decodeBodyString()).replaceAllMapped(_toRegExp(item.key!, useRegex: item.useRegex), (match) {
-        if (item.useRegex && match.groupCount > 0 && replacement.contains(r'$')) {
-          // Support all regex capture groups $0..$9+ safely (issue #925)
-          return replacement.replaceAllMapped(RegExp(r'\$(\d+)'), (g) {
-            final idx = int.tryParse(g.group(1)!);
-            if (idx != null && idx <= match.groupCount) {
-              return match.group(idx) ?? '';
-            }
-            return g.group(0)!;
-          });
-        }
-        return replacement;
-      });
+      final regExp = _toRegExp(item.key!, useRegex: item.useRegex);
+      String body = _replaceAllWithGroups(await message.decodeBodyString(), regExp, item.value ?? '', useRegex: item.useRegex);
 
       message.body = message.charset == 'utf-8' || message.charset == 'utf8' ? utf8.encode(body) : body.codeUnits;
 
@@ -289,7 +307,7 @@ class RequestRewriteInterceptor extends Interceptor {
       headers.forEach((key, values) {
         var line = "$key: ${values.firstOrNull ?? ''}";
         if (regExp.hasMatch(line)) {
-          line = line.replaceAll(regExp, item.value ?? '');
+          line = _replaceAllWithGroups(line, regExp, item.value ?? '', useRegex: item.useRegex);
           var pair = line.splitFirst(HttpConstants.colon);
           if (pair.first != key) message.headers.remove(key);
           message.headers.set(pair.first, pair.length > 1 ? pair.last : '');

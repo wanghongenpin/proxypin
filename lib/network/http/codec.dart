@@ -314,7 +314,7 @@ abstract class HttpCodec<T extends HttpMessage> implements Codec<T, T>, CloseDel
 
   //读取起始行
   List<String> _readInitialLine(ByteBuf data) {
-    int maxSize = min(data.readableBytes(), Codec.defaultMaxInitialLineLength);
+    int maxSize = data.readerIndex + min(data.readableBytes(), Codec.defaultMaxInitialLineLength);
     return _httpParse.parseInitialLine(data, maxSize);
   }
 

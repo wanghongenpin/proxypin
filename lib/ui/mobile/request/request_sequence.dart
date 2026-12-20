@@ -60,6 +60,7 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
 
   //搜索的内容
   SearchModel? searchModel;
+  Map<String, int> _origIndexMap = {};
 
   //关键词高亮监听
   late VoidCallback highlightListener;
@@ -84,7 +85,7 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
     highlightListener = () {
       //回调时机在高亮设置页面dispose之后。所以需要在下一帧刷新，否则会报错
       WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-        setState(() {});
+        if (mounted) setState(() {});
       });
     };
     KeywordHighlights.addListener(highlightListener);
@@ -125,7 +126,11 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
     //搜索视图
     if (searchModel?.filter(response.request!, response) == true && callback == null) {
       if (!view.contains(response.request)) {
-        view.addFirst(response.request!);
+        if (sortDesc) {
+          view.addFirst(response.request!);
+        } else {
+          view.addLast(response.request!);
+        }
         changeState();
       }
     }
@@ -156,6 +161,9 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
   void search(SearchModel searchModel) {
     this.searchModel = searchModel;
     final source = sortDesc ? widget.container.source.reversed : widget.container.source;
+    _origIndexMap = {
+      for (int i = 0; i < widget.container.source.length; i++) widget.container.source[i].requestId: i + 1,
+    };
     if (searchModel.isEmpty) {
       view = Queue.of(source);
     } else {
@@ -214,6 +222,7 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
     if (!changing) {
       changing = true;
       Future.delayed(const Duration(milliseconds: 350), () {
+        if (!mounted) return;
         setState(() {
           changing = false;
         });
@@ -257,10 +266,8 @@ class RequestSequenceState extends State<RequestSequence> with AutomaticKeepAliv
                       final request = view.elementAt(index);
                       final requestId = request.requestId;
                       // Keep original sequence index even when search filter is active (#843)
-                      final origIdx = searchModel?.isNotEmpty == true
-                          ? widget.container.source.indexOf(request)
-                          : -1;
-                      final displayIndex = origIdx >= 0 ? origIdx + 1 : (sortDesc ? view.length - index : index + 1);
+                      final origIdx = searchModel?.isNotEmpty == true ? (_origIndexMap[requestId] ?? -1) : -1;
+                      final displayIndex = origIdx >= 0 ? origIdx : (sortDesc ? view.length - index : index + 1);
 
                       final row = RequestRow(
                           key: ValueKey('row_$requestId'),

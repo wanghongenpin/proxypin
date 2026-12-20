@@ -211,7 +211,7 @@ class RequestRowState extends State<RequestRow> {
                           Navigator.maybePop(availableContext);
                         },
                         label: localizations.repeat,
-                        icon: Icons.delete_outline,
+                        icon: Icons.repeat,
                       ),
                     ),
                     SizedBox(height: 1),
@@ -292,15 +292,16 @@ class RequestRowState extends State<RequestRow> {
                       ),
                       right: itemButton(
                         onPressed: () async {
+                          final nav = Navigator.of(availableContext);
                           await TrafficDb.instance.pinCompose(widget.request);
-                          FlutterToastr.show('Pinned to Compose', availableContext);
-                          await Navigator.maybePop(availableContext);
+                          if (mounted) FlutterToastr.show('Pinned to Compose', context);
+                          await nav.maybePop();
 
                           var pageRoute = MaterialPageRoute(
                             builder: (context) =>
                                 MobileRequestEditor(request: widget.request, proxyServer: widget.proxyServer),
                           );
-                          Navigator.push(getContext(), pageRoute);
+                          nav.push(pageRoute);
                         },
                         label: localizations.editRequest,
                         icon: Icons.replay_outlined,

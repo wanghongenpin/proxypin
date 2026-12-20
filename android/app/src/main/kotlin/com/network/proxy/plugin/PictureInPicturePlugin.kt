@@ -46,23 +46,27 @@ class PictureInPicturePlugin : AndroidFlutterPlugin() {
             if (isRunning) {
                 activity.startService(ProxyVpnService.stopVpnIntent(activity))
             } else {
+                val host = proxyHost ?: return
+                val port = proxyPort ?: return
                 val prepareVpn = ProxyVpnService.prepareVpn(
                     activity,
-                    proxyHost!!,
-                    proxyPort!!,
+                    host,
+                    port,
                     allowApps,
                     disallowApps,
-                    setSystemProxy
+                    setSystemProxy,
+                    ProxyVpnService.proxyPassDomains
                 )
                 if (prepareVpn) {
                     activity.startService(
                         ProxyVpnService.startVpnIntent(
                             activity,
-                            proxyHost,
-                            proxyPort,
+                            host,
+                            port,
                             allowApps,
                             disallowApps,
-                            setSystemProxy
+                            setSystemProxy,
+                            ProxyVpnService.proxyPassDomains
                         )
                     )
                 }

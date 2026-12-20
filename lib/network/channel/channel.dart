@@ -180,7 +180,9 @@ class Channel {
     // if (!isWriting) {
     //   await _socket.flush();
     // }
-    await _socket.close();
+    try {
+      await _socket.close();
+    } catch (_) {}
     // _socket.destroy();
   }
 

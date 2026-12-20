@@ -53,20 +53,24 @@ class RootCaptureForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        if (intent == null || intent.action == ACTION_STOP) {
             releaseWakeLock()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
 
-        val port = intent?.getIntExtra(EXTRA_PORT, 9099) ?: 9099
-        startAsForeground(port)
+        val port = intent.getIntExtra(EXTRA_PORT, 9099)
+        if (!startAsForeground(port)) {
+            releaseWakeLock()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         acquireWakeLock()
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
-    private fun startAsForeground(port: Int) {
+    private fun startAsForeground(port: Int): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
             val channel = NotificationChannel(
@@ -92,7 +96,7 @@ class RootCaptureForegroundService : Service() {
             .setOngoing(true)
             .build()
 
-        try {
+        return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
                     NOTIFICATION_ID,
@@ -102,8 +106,10 @@ class RootCaptureForegroundService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+            true
         } catch (e: Exception) {
             Log.e(TAG, "startForeground failed", e)
+            false
         }
     }
 

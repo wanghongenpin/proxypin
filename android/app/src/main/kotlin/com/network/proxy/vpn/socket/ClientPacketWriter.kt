@@ -16,15 +16,23 @@ class ClientPacketWriter(private val clientWriter: FileOutputStream) : Runnable 
     @Volatile
     private var shutdown = false
 
-    private val packetQueue: BlockingDeque<ByteArray> = LinkedBlockingDeque()
+    private val packetQueue: BlockingDeque<ByteArray> = LinkedBlockingDeque(2048)
 
     fun write(data: ByteArray) {
-        if (data.size > MAX_PACKET_LEN) throw Error("Packet too large")
-        packetQueue.addLast(data)
+        if (data.size > MAX_PACKET_LEN) {
+            Log.w(TAG, "Dropping oversized packet: ${data.size} bytes")
+            return
+        }
+        if (!packetQueue.offerLast(data)) {
+            Log.w(TAG, "Packet queue full, dropping oldest packet")
+            packetQueue.pollFirst()
+            packetQueue.offerLast(data)
+        }
     }
 
     fun shutdown() {
         this.shutdown = true
+        packetQueue.clear()
     }
 
     override fun run() {
