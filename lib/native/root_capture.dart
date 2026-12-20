@@ -71,12 +71,14 @@ class RootCapture {
     if (!supported) return false;
     try {
       final result = await _channel.invokeMethod<bool>('isRunning');
-      final running = result == true;
-      isActive.value = running;
-      return running;
+      if (result != null) {
+        isActive.value = result;
+        return result;
+      }
+      return isActive.value;
     } catch (e) {
       logger.w('RootCapture.isRunning error: $e');
-      return false;
+      return isActive.value;
     }
   }
 
@@ -85,6 +87,7 @@ class RootCapture {
     Configuration? configuration,
     bool blockQuic = true,
     bool blockIpv6 = true,
+    bool captureLan = false,
     bool enableSystemProxyFallback = false,
   }) async {
     if (!supported) {
@@ -97,6 +100,8 @@ class RootCapture {
         ? List<String>.from(configuration!.appBlacklist!)
         : <String>[];
 
+    // Mark active BEFORE invoking native start so redirected packets arriving immediately aren't dropped.
+    isActive.value = true;
     try {
       final raw = await _channel.invokeMethod('startRootCapture', {
         'proxyPort': port,
@@ -104,6 +109,7 @@ class RootCapture {
         'disallowApps': disallowApps,
         'blockQuic': blockQuic,
         'blockIpv6': blockIpv6,
+        'captureLan': captureLan,
         'setHttpProxyFallback': enableSystemProxyFallback,
       });
       final res = RootCaptureResult.fromMap(raw);

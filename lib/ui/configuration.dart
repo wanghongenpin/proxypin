@@ -123,6 +123,7 @@ class AppConfiguration {
   }
   bool rootBlockQuic = true;
   bool rootBlockIpv6 = true;
+  bool rootCaptureLan = false;
   bool rootHttpProxyFallback = false;
 
   /// Recent search keywords (issue #217)
@@ -337,6 +338,7 @@ class AppConfiguration {
       captureModeNotifier.value = cm == 'root' ? 'root' : 'vpn';
       rootBlockQuic = config['rootBlockQuic'] != false;
       rootBlockIpv6 = config['rootBlockIpv6'] != false;
+      rootCaptureLan = config['rootCaptureLan'] == true;
       rootHttpProxyFallback = config['rootHttpProxyFallback'] == true;
       if (config['searchHistory'] is List) {
         searchHistory = (config['searchHistory'] as List).map((e) => e.toString()).where((e) => e.trim().isNotEmpty).toList();
@@ -425,6 +427,7 @@ class AppConfiguration {
       if (Platforms.isMobile()) 'captureMode': captureMode,
       if (Platforms.isMobile()) 'rootBlockQuic': rootBlockQuic,
       if (Platforms.isMobile()) 'rootBlockIpv6': rootBlockIpv6,
+      if (Platforms.isMobile()) 'rootCaptureLan': rootCaptureLan,
       if (Platforms.isMobile()) 'rootHttpProxyFallback': rootHttpProxyFallback,
       if (Platforms.isDesktop())
         "windowSize": windowSize == null ? null : {"width": windowSize?.width, "height": windowSize?.height},

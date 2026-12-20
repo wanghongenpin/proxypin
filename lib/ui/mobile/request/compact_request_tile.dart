@@ -333,9 +333,10 @@ class CompactRequestTile extends StatelessWidget {
       return _fallbackBadge(neutralBadgeBg, mutedColor, Icons.public);
     }
 
-    if (proc.hasCacheIcon) {
+    final cachedIcon = proc.cacheIcon;
+    if (cachedIcon != null && cachedIcon.isNotEmpty) {
       final cached = imageCache.putIfAbsent(proc.id, () {
-        return Image.memory(proc.cacheIcon!, width: 27, height: 27, fit: BoxFit.cover, gaplessPlayback: true);
+        return Image.memory(cachedIcon, width: 27, height: 27, fit: BoxFit.cover, gaplessPlayback: true);
       });
       return ClipRRect(
         borderRadius: BorderRadius.circular(6),

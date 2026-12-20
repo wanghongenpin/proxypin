@@ -126,7 +126,7 @@ class DomainListState extends State<DomainList> with AutomaticKeepAliveClientMix
   }
 
   void addResponse(HttpResponse response) {
-    HostAndPort? hostAndPort = response.request!.hostAndPort;
+    HostAndPort? hostAndPort = response.request?.hostAndPort;
     if (response.isWebSocket) {
       add(response.request!);
     }
@@ -244,7 +244,10 @@ class DomainListState extends State<DomainList> with AutomaticKeepAliveClientMix
     final secondaryTextColor = isDark ? DarkPalette.text2 : colorScheme.onSurfaceVariant;
     final primaryTextColor = isDark ? DarkPalette.text1 : colorScheme.onSurface;
     final neutralBadgeBg = isDark ? DarkPalette.countBg : colorScheme.surfaceContainerHighest;
-    final firstRequest = value == null || value.isEmpty ? null : value.first;
+    final firstRequest = value?.cast<HttpRequest?>().firstWhere(
+          (r) => r?.processInfo != null,
+          orElse: () => value.isEmpty ? null : value.first,
+        );
 
     return Dismissible(
       key: ValueKey('domain_${hostAndPort.domain}'),

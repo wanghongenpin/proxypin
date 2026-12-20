@@ -19,12 +19,22 @@ class ProcessInfoPlugin {
     });
   }
 
-  static Future<HostAndPort?> getRemoteAddressByPort(int port) async {
+  static Future<HostAndPort?> getRemoteAddressByPort(int port, {String? host}) async {
     if (!Platform.isAndroid) return null;
 
-    return _methodChannel.invokeMethod<Map>('getRemoteAddressByPort', {"port": port}).then((process) {
+    return _methodChannel.invokeMethod<Map>('getRemoteAddressByPort', {
+      "port": port,
+      if (host != null) "host": host,
+    }).then((process) {
       if (process == null) return null;
       return HostAndPort.host(process['remoteHost'], process['remotePort']);
     });
+  }
+
+  static Future<void> removePort(String host, int port) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _methodChannel.invokeMethod<void>('removePort', {"host": host, "port": port});
+    } catch (_) {}
   }
 }

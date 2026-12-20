@@ -87,17 +87,35 @@ class Server extends Network {
 
   Server(this.configuration, {this.listener});
 
+  static bool _isLoopbackHost(String host) =>
+      host == '127.0.0.1' || host == '::1' || host == '::ffff:127.0.0.1' || host == 'localhost';
+
   Future<ServerSocket> bind(int port) async {
-    serverSocket = await ServerSocket.bind(InternetAddress.anyIPv4, port);
+    try {
+      serverSocket = await ServerSocket.bind(InternetAddress.anyIPv6, port, v6Only: false);
+    } catch (_) {
+      serverSocket = await ServerSocket.bind(InternetAddress.anyIPv4, port);
+    }
     serverSubscription = serverSocket.listen((socket) {
       var channel = Channel(socket);
       _connections.add(channel);
 
-      socket.done.whenComplete(() => _connections.remove(channel)).onError((_, __) {});
+      socket.done.whenComplete(() {
+        _connections.remove(channel);
+        if (Platform.isAndroid) {
+          ProcessInfoPlugin.removePort(channel.remoteSocketAddress.host, channel.remoteSocketAddress.port);
+        }
+      }).onError((_, __) {});
 
       ChannelContext channelContext = ChannelContext();
       channelContext.clientChannel = channel;
       channelContext.listener = listener;
+      if (Platform.isAndroid) {
+        // Pre-resolve owning app while socket is still ESTABLISHED (before TIME_WAIT in Root mode)
+        unawaited(ProcessInfoUtils.getProcessByPort(channel.remoteSocketAddress, 'init').then((info) {
+          channelContext.processInfo ??= info;
+        }));
+      }
       listen(channel, channelContext);
     }, onError: (error, StackTrace trace) {
       logger.e('server socket listen error on port $port', error: error, stackTrace: trace);
@@ -153,7 +171,7 @@ class Server extends Network {
       if (channel.isClosed) continue;
       try {
         final host = channel.remoteSocketAddress.host;
-        if (host != '127.0.0.1' && host != '::1' && host != 'localhost') {
+        if (!_isLoopbackHost(host)) {
           channel.close();
         }
       } catch (e) {
@@ -199,10 +217,43 @@ class Server extends Network {
       return;
     }
 
-    //ssl握手
-    if (hostAndPort?.isSsl() == true || TLS.isTLSClientHello(data)) {
-      ssl(channelContext, channel, data);
+    // Reassemble fragmented TLS ClientHello (>1460B Chrome/OkHttp PQ handshake) & prevent concurrent ssl() calls
+    const String tlsBufKey = '__tls_client_hello_buf';
+    const String tlsInProgressKey = '__tls_handshake_in_progress';
+    const int maxClientHelloBytes = 16389;
+
+    if (channelContext.getAttribute<bool>(tlsInProgressKey) == true) {
+      final pending = channelContext.getAttribute<BytesBuilder>(tlsBufKey);
+      if (pending != null && pending.length + data.length <= maxClientHelloBytes) {
+        pending.add(data);
+      }
       return;
+    }
+
+    final pendingTls = channelContext.getAttribute<BytesBuilder>(tlsBufKey);
+    final bool candidateTls = pendingTls != null || hostAndPort?.isSsl() == true || TLS.looksLikeTLSHandshake(data);
+    if (candidateTls) {
+      final buf = pendingTls ?? BytesBuilder(copy: false);
+      if (buf.length + data.length > maxClientHelloBytes) {
+        channelContext.putAttribute(tlsBufKey, null);
+        channel.close();
+        return;
+      }
+      buf.add(data);
+      channelContext.putAttribute(tlsBufKey, buf);
+
+      final combined = buf.toBytes();
+      if (combined.length < 5 || !TLS.isCompleteClientHelloRecord(combined)) {
+        return;
+      }
+      channelContext.putAttribute(tlsBufKey, null);
+
+      if (hostAndPort?.isSsl() == true || TLS.isTLSClientHello(combined)) {
+        channelContext.putAttribute(tlsInProgressKey, true);
+        ssl(channelContext, channel, combined);
+        return;
+      }
+      data = combined;
     }
 
     //socks5
@@ -247,13 +298,17 @@ class Server extends Network {
         var domain = serviceName;
         var port = 443;
 
+        // Always query original destination (VPN cache or Root /proc/net/tcp(6)) so non-443 HTTPS (e.g. :8443) dials the real port!
+        var remote = await ProcessInfoPlugin.getRemoteAddressByPort(
+          channel.remoteSocketAddress.port,
+          host: channel.remoteSocketAddress.host,
+        );
+        if (remote != null && remote.port > 0) {
+          port = remote.port;
+        }
         if (domain == null) {
-          var remote = await ProcessInfoPlugin.getRemoteAddressByPort(channel.remoteSocketAddress.port);
           domain = remote?.host;
-          port = remote?.port ?? port;
           serviceName = domain;
-
-          // DNS over HTTPS
           if (remote?.port == 853 && TLS.supportProtocols(data)?.contains("http/1.1") == false) {
             isHttp = false;
           }
@@ -268,6 +323,7 @@ class Server extends Network {
       }
 
       hostAndPort.scheme = HostAndPort.httpsScheme;
+      channelContext.host = hostAndPort;
       channelContext.putAttribute(AttributeKeys.domain, hostAndPort.host);
 
       remoteChannel = channelContext.serverChannel;
@@ -275,7 +331,13 @@ class Server extends Network {
       if (!isHttp || HostFilter.filter(hostAndPort.host) || !configuration.enableSsl) {
         remoteChannel = remoteChannel ?? await channelContext.connectServerChannel(hostAndPort, RelayHandler(channel));
         relay(channel, remoteChannel);
+        channelContext.putAttribute('__tls_handshake_in_progress', null);
         channel.dispatcher.channelRead(channelContext, channel, data);
+        final trailing = channelContext.getAttribute<BytesBuilder>('__tls_client_hello_buf');
+        if (trailing != null && trailing.isNotEmpty) {
+          channelContext.putAttribute('__tls_client_hello_buf', null);
+          channel.dispatcher.channelRead(channelContext, channel, trailing.toBytes());
+        }
         return;
       }
 
@@ -307,7 +369,7 @@ class Server extends Network {
         supportedProtocols = offeredProtocols?.isNotEmpty == true
             ? (configuration.enabledHttp2
                 ? offeredProtocols
-                : offeredProtocols!.where((protocol) => protocol != 'h2').toList())
+                : offeredProtocols!.where((protocol) => protocol != 'h2' && protocol != 'h2-14').toList())
             : ['http/1.1'];
       }
       if (supportedProtocols?.isEmpty == true) supportedProtocols = null;

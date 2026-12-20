@@ -100,7 +100,7 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
     if (Vpn.isVpnStarted || RootCapture.isActive.value) return true;
     try {
       final host = channel.remoteSocketAddress.host;
-      return host == '127.0.0.1' || host == '::1' || host == 'localhost';
+      return host == '127.0.0.1' || host == '::1' || host == '::ffff:127.0.0.1' || host == 'localhost';
     } catch (_) {
       return false;
     }
@@ -112,7 +112,12 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
     if (!_isCaptureOrLocalRequest(channel)) {
       return;
     }
-    MobileApp.requestStateKey.currentState?.add(channel, request);
+    final listState = MobileApp.requestStateKey.currentState;
+    if (listState != null) {
+      listState.add(channel, request);
+    } else {
+      MobileApp.container.add(request);
+    }
     PictureInPicture.addData(request.requestUrl);
     // Persist permanently in SQLite DB (never auto-deleted)
     unawaited(TrafficDb.instance.upsertRequest(request));
@@ -492,6 +497,7 @@ class RequestPageState extends State<RequestPage> {
                             configuration: proxyServer.configuration,
                             blockQuic: widget.appConfiguration.rootBlockQuic,
                             blockIpv6: widget.appConfiguration.rootBlockIpv6,
+                            captureLan: widget.appConfiguration.rootCaptureLan,
                             enableSystemProxyFallback: widget.appConfiguration.rootHttpProxyFallback,
                           );
                           if (!res.success) {

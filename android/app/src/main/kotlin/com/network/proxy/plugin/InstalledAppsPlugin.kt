@@ -42,7 +42,14 @@ class InstalledAppsPlugin : AndroidFlutterPlugin() {
 
                 "getAppInfo" -> {
                     val packageName = call.argument<String>("packageName") ?: ""
-                    result.success(getAppInfo(packageName))
+                    if (packageName.isEmpty()) {
+                        result.success(null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val info = getAppInfo(packageName)
+                        mainHandler.post { result.success(info) }
+                    }.start()
                 }
 
                 else -> result.notImplemented()
@@ -50,10 +57,13 @@ class InstalledAppsPlugin : AndroidFlutterPlugin() {
         }
     }
 
-    private fun getAppInfo(packageName: String): ProcessInfo {
-        val packageManager = activity.packageManager
-        packageManager.getApplicationInfo(packageName, 0).let { app ->
-            return ProcessInfo.create(packageManager, app, true)
+    private fun getAppInfo(packageName: String): ProcessInfo? {
+        return try {
+            val packageManager = activity.packageManager
+            val app = packageManager.getApplicationInfo(packageName, 0)
+            ProcessInfo.create(packageManager, app, true)
+        } catch (_: Exception) {
+            null
         }
     }
 

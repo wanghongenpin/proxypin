@@ -10,12 +10,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 进程信息插件
- *
- * @author wanghongen
+ * Provides app attribution (icon + package name) and original destination lookup
+ * for both VPN mode and Root mode.
  */
 class ProcessInfoPlugin : AndroidFlutterPlugin() {
     private val processInfoManager = ProcessInfoManager.instance
+    private val ioScope = CoroutineScope(Dispatchers.IO)
 
     companion object {
         const val CHANNEL = "com.proxy/processInfo"
@@ -26,7 +26,13 @@ class ProcessInfoPlugin : AndroidFlutterPlugin() {
         processInfoManager.activity = binding.activity
     }
 
+    override fun onDetachedFromActivity() {
+        processInfoManager.activity = null
+        super.onDetachedFromActivity()
+    }
+
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        processInfoManager.appContext = binding.applicationContext
         val channel = MethodChannel(binding.binaryMessenger, CHANNEL)
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -34,7 +40,7 @@ class ProcessInfoPlugin : AndroidFlutterPlugin() {
                     val host = call.argument<String>("host")
                     val port = call.argument<Int>("port")
                     if (port != null) {
-                        CoroutineScope(Dispatchers.IO).launch {
+                        ioScope.launch {
                             val appInfo = processInfoManager.getProcessInfoByPort(host, port)
                             withContext(Dispatchers.Main) {
                                 result.success(appInfo)
@@ -46,12 +52,27 @@ class ProcessInfoPlugin : AndroidFlutterPlugin() {
                 }
 
                 "getRemoteAddressByPort" -> {
+                    val host = call.argument<String>("host")
                     val port = call.argument<Int>("port")
                     if (port != null) {
-                        result.success(processInfoManager.getRemoteAddressByPort(port))
+                        ioScope.launch {
+                            val remote = processInfoManager.getRemoteAddressByPort(port, host)
+                            withContext(Dispatchers.Main) {
+                                result.success(remote)
+                            }
+                        }
                     } else {
                         result.error("INVALID_ARGUMENT", "Port is null", null)
                     }
+                }
+
+                "removePort" -> {
+                    val host = call.argument<String>("host")
+                    val port = call.argument<Int>("port")
+                    if (port != null) {
+                        processInfoManager.removePort(host, port)
+                    }
+                    result.success(null)
                 }
 
                 else -> {
@@ -60,6 +81,4 @@ class ProcessInfoPlugin : AndroidFlutterPlugin() {
             }
         }
     }
-
-
 }

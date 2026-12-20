@@ -181,12 +181,14 @@ class DrawerWidget extends StatelessWidget {
                                   configuration: proxyServer.configuration,
                                   blockQuic: cfg.rootBlockQuic,
                                   blockIpv6: cfg.rootBlockIpv6,
+                                  captureLan: cfg.rootCaptureLan,
                                   enableSystemProxyFallback: cfg.rootHttpProxyFallback,
                                 );
                                 SocketLaunch.startStatus.value = ValueWrap.of(res.success);
                                 if (ctx.mounted) FlutterToastr.show(res.message, ctx);
                               } else {
                                 await RootCapture.stop();
+                                if (!proxyServer.isRunning) await proxyServer.start();
                                 final host = await localIp(readCache: false);
                                 Vpn.startVpn(host, proxyServer.port, proxyServer.configuration);
                                 SocketLaunch.startStatus.value = ValueWrap.of(true);

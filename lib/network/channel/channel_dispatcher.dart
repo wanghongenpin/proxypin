@@ -249,7 +249,7 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
         } else {
           await channelRead(channelContext, channel, Uint8List(0));
         }
-      } else if (data is HttpMessage && data.protocolVersion == 'HTTP/2' && buffer.isReadable()) {
+      } else if (data is HttpMessage && (data.protocolVersion == 'HTTP/2' || data is HttpRequest) && buffer.isReadable()) {
         // 一个TCP读事件可能包含多个完整流；不能依赖下一次socket事件继续解码。
         await channelRead(channelContext, channel, Uint8List(0));
       }
@@ -319,13 +319,14 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
   Future<void> prepareRequest(ChannelContext channelContext, Channel channel, HttpRequest data) async {
     channelContext.currentRequest = data;
     data.hostAndPort ??= channelContext.host ?? getHostAndPort(data, ssl: channel.isSsl);
-    if (data.headers.host != null && data.headers.host?.contains(":") == false) {
-      data.hostAndPort?.host = data.headers.host!;
+    if (data.headers.host != null && data.headers.host?.contains(":") == false && data.hostAndPort != null) {
+      data.hostAndPort = data.hostAndPort!.copyWith(host: data.headers.host!);
     }
     await _fixAndroidVpnPort(channelContext, channel, data);
     final domain = data.remoteDomain();
     if (domain != null) {
-      data.processInfo ??= await ProcessInfoUtils.getProcessByPort(channel.remoteSocketAddress, domain);
+      channelContext.processInfo ??= await ProcessInfoUtils.getProcessByPort(channel.remoteSocketAddress, domain);
+      data.processInfo ??= channelContext.processInfo;
     }
   }
 
@@ -361,9 +362,16 @@ class ChannelDispatcher extends ChannelHandler<Uint8List> {
       return;
     }
 
-    final vpnRemote = await ProcessInfoPlugin.getRemoteAddressByPort(channel.remoteSocketAddress.port);
-    if (vpnRemote != null && vpnRemote.port != data.hostAndPort!.port) {
-      data.hostAndPort = data.hostAndPort!.copyWith(port: vpnRemote.port);
+    try {
+      final vpnRemote = await ProcessInfoPlugin.getRemoteAddressByPort(
+        channel.remoteSocketAddress.port,
+        host: channel.remoteSocketAddress.host,
+      );
+      if (vpnRemote != null && vpnRemote.port != data.hostAndPort!.port) {
+        data.hostAndPort = data.hostAndPort!.copyWith(port: vpnRemote.port);
+      }
+    } catch (_) {
+      // Keep port parsed from Host header / URI instead of aborting the request.
     }
   }
 

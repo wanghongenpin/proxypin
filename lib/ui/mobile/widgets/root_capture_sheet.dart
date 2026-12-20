@@ -46,6 +46,7 @@ class _RootCaptureSheetState extends State<RootCaptureSheet> {
   bool _busy = false;
   bool _blockQuic = true;
   bool _blockIpv6 = true;
+  bool _captureLan = false;
   bool _httpProxyFallback = false;
   bool _running = false;
   String? _statusMessage;
@@ -58,6 +59,7 @@ class _RootCaptureSheetState extends State<RootCaptureSheet> {
     if (cfg != null) {
       _blockQuic = cfg.rootBlockQuic;
       _blockIpv6 = cfg.rootBlockIpv6;
+      _captureLan = cfg.rootCaptureLan;
       _httpProxyFallback = cfg.rootHttpProxyFallback;
     }
     _running = RootCapture.isActive.value;
@@ -108,6 +110,7 @@ class _RootCaptureSheetState extends State<RootCaptureSheet> {
           configuration: widget.proxyServer.configuration,
           blockQuic: _blockQuic,
           blockIpv6: _blockIpv6,
+          captureLan: _captureLan,
           enableSystemProxyFallback: _httpProxyFallback,
         );
         if (res.success) {
@@ -226,6 +229,20 @@ class _RootCaptureSheetState extends State<RootCaptureSheet> {
                   : (v) {
                       setState(() => _blockIpv6 = v);
                       AppConfiguration.current?.rootBlockIpv6 = v;
+                      AppConfiguration.current?.flushConfig();
+                    },
+            ),
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Capture LAN / Localhost APIs'),
+              subtitle: const Text('Also intercept 10.x / 172.16.x / 192.168.x intranet servers'),
+              value: _captureLan,
+              onChanged: _running
+                  ? null
+                  : (v) {
+                      setState(() => _captureLan = v);
+                      AppConfiguration.current?.rootCaptureLan = v;
                       AppConfiguration.current?.flushConfig();
                     },
             ),

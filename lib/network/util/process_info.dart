@@ -54,14 +54,7 @@ class ProcessInfoUtils {
   static Future<ProcessInfo?> getProcessByPort(InetSocketAddress socketAddress, String cacheKeyPre) async {
     try {
       if (Platform.isAndroid) {
-        var app = await ProcessInfoPlugin.getProcessByPort(socketAddress.host, socketAddress.port);
-        if (app != null) {
-          return app;
-        }
-        if (socketAddress.host == '127.0.0.1') {
-          return ProcessInfo('com.network.proxy', "ProxyPin", '', os: Platform.operatingSystem);
-        }
-        return null;
+        return await ProcessInfoPlugin.getProcessByPort(socketAddress.host, socketAddress.port);
       }
 
       var addrKey = "${socketAddress.host}:${socketAddress.port}";
@@ -174,15 +167,16 @@ class ProcessInfo {
     return ProcessInfo(json['id'], json['name'], json['path'], os: json['os']);
   }
 
-  bool get hasCacheIcon => icon != null || _iconCache.get(id) != null;
+  bool get hasCacheIcon => (icon != null && icon!.isNotEmpty) || (_iconCache.get(id)?.isNotEmpty == true);
 
-  Uint8List? get cacheIcon => icon ?? _iconCache.get(id);
+  Uint8List? get cacheIcon => (icon != null && icon!.isNotEmpty) ? icon : _iconCache.get(id);
 
   Future<Uint8List> getIcon() async {
-    if (icon != null) return icon!;
-    if (_iconCache.get(id) != null) return _iconCache.get(id)!;
+    if (icon != null && icon!.isNotEmpty) return icon!;
+    final cached = _iconCache.get(id);
+    if (cached != null && cached.isNotEmpty) return cached;
     try {
-      if (Platform.isAndroid) {
+      if (Platform.isAndroid && !id.contains(':')) {
         icon = (await InstalledApps.getAppInfo(id)).icon;
       }
 
@@ -195,8 +189,10 @@ class ProcessInfo {
         icon = await File(macIcon).readAsBytes();
       }
 
-      icon = icon ?? Uint8List(0);
-      _iconCache.set(id, icon);
+      if (icon != null && icon!.isNotEmpty) {
+        _iconCache.set(id, icon);
+      }
+      icon ??= Uint8List(0);
     } catch (e) {
       icon = Uint8List(0);
     }
