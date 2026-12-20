@@ -7,6 +7,7 @@ on:
     branches:
       - main
       - claude/**
+      - feature/**
 
 permissions:
   contents: read
@@ -20,7 +21,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -41,6 +42,16 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Flutter analyze
+        id: analyze
+        continue-on-error: true
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.log; exit ${PIPESTATUS[0]}
+
+      - name: Flutter test
+        id: test
+        continue-on-error: true
+        run: flutter test --reporter expanded 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+
       - name: Build release APK
         run: flutter build apk --release
 
@@ -50,4 +61,15 @@ jobs:
           name: proxypin-android-release
           path: build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload analyze and test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: proxypin-ci-logs
+          path: |
+            analyze.log
+            test.log
+          if-no-files-found: ignore
           retention-days: 14
