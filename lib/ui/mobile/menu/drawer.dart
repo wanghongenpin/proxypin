@@ -326,7 +326,7 @@ class DrawerWidget extends StatelessWidget {
                 }),
             ListTile(
                 leading: const Icon(Icons.find_replace),
-                title: const Text('Find & Replace Pro'),
+                title: const Text('Find & Replace'),
                 subtitle: const Text('Live replace on new requests & responses', style: TextStyle(fontSize: 11)),
                 onTap: () {
                   final parentCtx = Navigator.of(context).context;

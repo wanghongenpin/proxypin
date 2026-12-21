@@ -20,7 +20,7 @@ import 'package:proxypin/network/components/global_replace.dart';
 import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/utils/listenable_list.dart';
 
-/// Simple Live Find & Replace Pro:
+/// Simple Live Find & Replace:
 /// Enter a value to find and a value to replace it with — replaces EVERYWHERE
 /// by default on upcoming outgoing requests and incoming responses only.
 /// Recorded/past traffic is never modified.
@@ -158,7 +158,7 @@ class _FindReplacePageState extends State<FindReplacePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Find & Replace Pro', style: TextStyle(fontSize: 16)),
+        title: const Text('Find & Replace', style: TextStyle(fontSize: 16)),
         centerTitle: true,
         actions: [
           ValueListenableBuilder<bool>(
