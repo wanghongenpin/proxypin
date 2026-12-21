@@ -36,6 +36,7 @@ import '../js/script_engine.dart';
 class ScriptManager {
   static String template = """
 // e.g. Add/Update/Remove：Queries、Headers、Body
+// Tip: console.qr("TEXT") renders TEXT as a QR code in the log console.
 async function onRequest(context, request) {
   console.log(request.url);
   //Update or add Header
@@ -114,9 +115,11 @@ async function onResponse(context, request, response) {
     }
 
     var level = args.removeAt(0);
+    final isQr = level == 'qr';
     String output = args.join(' ');
     if (level == 'info') level = 'warn';
-    LogInfo logInfo = LogInfo(level, output);
+    if (isQr) level = 'log';
+    LogInfo logInfo = LogInfo(level, output, isQr: isQr);
     for (int i = 0; i < _logHandlers.length; i++) {
       _logHandlers[i].handle.call(logInfo);
     }
@@ -412,15 +415,22 @@ class LogInfo {
   final DateTime time;
   final String level;
   final String output;
+  final bool isQr;
 
-  LogInfo(this.level, this.output, {DateTime? time}) : time = time ?? DateTime.now();
+  LogInfo(this.level, this.output, {DateTime? time, this.isQr = false}) : time = time ?? DateTime.now();
 
   factory LogInfo.fromJson(Map<String, dynamic> json) {
-    return LogInfo(json['level'], json['output'], time: DateTime.fromMillisecondsSinceEpoch(json['time']));
+    return LogInfo(json['level'], json['output'],
+        time: DateTime.fromMillisecondsSinceEpoch(json['time']), isQr: json['isQr'] == true);
   }
 
   Map<String, dynamic> toJson() {
-    return {'time': time.millisecondsSinceEpoch, 'level': level, 'output': output};
+    return {
+      'time': time.millisecondsSinceEpoch,
+      'level': level,
+      'output': output,
+      if (isQr) 'isQr': true,
+    };
   }
 
   @override

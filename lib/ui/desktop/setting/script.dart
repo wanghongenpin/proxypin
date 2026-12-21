@@ -33,6 +33,7 @@ import 'package:get/get.dart';
 import 'package:proxypin/network/components/manager/script_manager.dart';
 import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/ui/component/multi_window.dart';
+import 'package:proxypin/ui/component/script_log_output.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/component/widgets.dart';
 import 'package:proxypin/utils/lang.dart';
@@ -239,7 +240,8 @@ class _ScriptConsoleState extends State<ScriptConsoleWidget> {
     DesktopMultiWindow.setMethodHandler((call, fromWindowId) async {
       if (call.method == 'consoleLog') {
         setState(() {
-          var logInfo = LogInfo(call.arguments['level'], call.arguments['output']);
+          var logInfo = LogInfo(call.arguments['level'], call.arguments['output'],
+              isQr: call.arguments['isQr'] == true);
           logs.add(logInfo);
         });
 
@@ -305,13 +307,13 @@ class _ScriptConsoleState extends State<ScriptConsoleWidget> {
                 return Padding(
                     padding: const EdgeInsets.only(top: 5),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(logs[index].time.format(), style: const TextStyle(fontSize: 13, color: Colors.grey)),
                         const SizedBox(width: 10),
                         Text(logs[index].level, style: TextStyle(fontSize: 13, color: color)),
                         const SizedBox(width: 10),
-                        Expanded(
-                            child: SelectableText(logs[index].output, style: TextStyle(fontSize: 13, color: color))),
+                        Expanded(child: ScriptLogOutput(logs[index].output, color: color, isQr: logs[index].isQr)),
                       ],
                     ));
               },

@@ -105,6 +105,11 @@ class JavaScriptEngine {
       final channelCallbacks = JavascriptRuntime.channelFunctionsRegistered[flutterJs.getEngineInstanceId()];
       channelCallbacks!["ConsoleLog"] = consoleLog;
     }
+    flutterJs.evaluate("""
+    console.qr = function(data) {
+      sendMessage('ConsoleLog', JSON.stringify(['qr', data == null ? '' : String(data)]));
+    };
+    """);
     Md5Bridge.registerMd5(flutterJs);
     FileBridge.registerFile(flutterJs);
 

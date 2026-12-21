@@ -28,6 +28,7 @@ import 'package:flutter_toastr/flutter_toastr.dart';
 import 'package:re_highlight/languages/javascript.dart';
 import 'package:proxypin/network/components/manager/script_manager.dart';
 import 'package:proxypin/network/util/logger.dart';
+import 'package:proxypin/ui/component/script_log_output.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/component/widgets.dart';
 import 'package:proxypin/ui/mobile/widgets/floating_window.dart';
@@ -270,12 +271,13 @@ class _ScriptConsoleLogState extends State<ScriptConsoleLog> {
           return Padding(
               padding: const EdgeInsets.only(bottom: 5, left: 3, right: 3),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(log.time.timeFormat(), style: const TextStyle(fontSize: 13, color: Colors.grey)),
                   const SizedBox(width: 8),
                   Text(log.level, style: TextStyle(fontSize: 13, color: color)),
                   const SizedBox(width: 8),
-                  Expanded(child: SelectableText(log.output, style: TextStyle(fontSize: 13, color: color))),
+                  Expanded(child: ScriptLogOutput(log.output, color: color, isQr: log.isQr)),
                 ],
               ));
         });
@@ -369,10 +371,15 @@ class _ScriptLogSmallWindowState extends State<ScriptLogSmallWindow> {
                   var log = logs[index];
                   return Padding(
                       padding: const EdgeInsets.only(bottom: 3, left: 3, right: 3),
-                      child: Text(log.output,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 13, color: log.level == 'error' ? Colors.red : null)));
+                      child: ScriptLogOutput(
+                        log.output,
+                        color: log.level == 'error' ? Colors.red : null,
+                        isQr: log.isQr,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        qrSize: 96,
+                        showQrData: false,
+                      ));
                 })));
   }
 }
