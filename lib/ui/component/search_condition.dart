@@ -31,7 +31,20 @@ class SearchConditions extends StatefulWidget {
   final VoidCallback? onClose;
   final EdgeInsetsGeometry? padding;
 
-  const SearchConditions({super.key, required this.searchModel, this.onSearch, this.onClose, this.padding});
+  /// 历史记录没有保存接入客户端地址，因此只在实时抓包搜索中显示应用筛选。
+  final bool showAppFilter;
+
+  /// 当前实时请求，用于生成设备和应用选项。
+  final Iterable<HttpRequest> requests;
+
+  const SearchConditions(
+      {super.key,
+      required this.searchModel,
+      this.onSearch,
+      this.onClose,
+      this.padding,
+      this.showAppFilter = false,
+      this.requests = const []});
 
   @override
   State<StatefulWidget> createState() {
@@ -160,6 +173,32 @@ class SearchConditionsState extends State<SearchConditions> {
               },
             ),
           ),
+          if (widget.showAppFilter) ...[
+            const SizedBox(height: 10),
+            row(
+              Text('${localizations.app}:'),
+              PopupMenuButton<_AppFilterSelection>(
+                key: const ValueKey('application-filter'),
+                tooltip: '',
+                initialValue: _appFilterSelection,
+                onSelected: (selection) {
+                  setState(() {
+                    searchModel.clientSource = selection.source;
+                    searchModel.clientHost = selection.host;
+                    searchModel.applicationId = selection.appId;
+                  });
+                },
+                itemBuilder: _buildAppFilterItems,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                      child: Text(_selectedAppFilterLabel(),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                          overflow: TextOverflow.ellipsis)),
+                  const Icon(Icons.arrow_drop_down, size: 20),
+                ]),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
 
           // response type
@@ -337,6 +376,103 @@ class SearchConditionsState extends State<SearchConditions> {
     );
   }
 
+  _AppFilterSelection get _appFilterSelection => _AppFilterSelection(
+      source: searchModel.clientSource, host: searchModel.clientHost, appId: searchModel.applicationId);
+
+  String _selectedAppFilterLabel() {
+    final appId = searchModel.applicationId;
+    String? appName;
+    if (appId == SearchModel.unknownApplicationId) {
+      appName = localizations.unknownApplication;
+    } else if (appId != null) {
+      for (final request in widget.requests) {
+        if (request.processInfo?.id == appId) {
+          appName = request.processInfo?.name;
+          break;
+        }
+      }
+      appName ??= appId;
+    }
+
+    final device = searchModel.clientHost ??
+        switch (searchModel.clientSource) {
+          ClientSource.local => localizations.local,
+          ClientSource.remote => localizations.remoteDevice,
+          ClientSource.all => null,
+        };
+    if (device == null) return appName ?? localizations.all;
+    return appName == null ? device : '$device / $appName';
+  }
+
+  List<PopupMenuEntry<_AppFilterSelection>> _buildAppFilterItems(BuildContext context) {
+    final localRequests =
+        widget.requests.where((request) => SearchModel.isLocalClient(request.remoteHost)).toList();
+    final remoteRequests =
+        widget.requests.where((request) => SearchModel.isRemoteClient(request.remoteHost)).toList();
+
+    return [
+      _appFilterItem(localizations.all, const _AppFilterSelection(source: ClientSource.all)),
+      const PopupMenuDivider(height: 6),
+      _appFilterItem(localizations.local, const _AppFilterSelection(source: ClientSource.local), bold: true),
+      ..._applicationItems(localRequests, ClientSource.local, null, 1),
+      _appFilterItem(localizations.remoteDevice, const _AppFilterSelection(source: ClientSource.remote),
+          bold: true),
+      ..._remoteDeviceItems(remoteRequests),
+    ];
+  }
+
+  List<PopupMenuEntry<_AppFilterSelection>> _remoteDeviceItems(List<HttpRequest> requests) {
+    final hosts = requests.map((request) => request.remoteHost!).toSet().toList()..sort();
+    return [
+      for (final host in hosts) ...[
+        _appFilterItem(host, _AppFilterSelection(source: ClientSource.remote, host: host), level: 1),
+        ..._applicationItems(
+            requests.where((request) => request.remoteHost == host), ClientSource.remote, host, 2),
+      ],
+    ];
+  }
+
+  List<PopupMenuEntry<_AppFilterSelection>> _applicationItems(
+      Iterable<HttpRequest> requests, ClientSource source, String? host, int level) {
+    final apps = <String, String>{};
+    for (final request in requests) {
+      final processInfo = request.processInfo;
+      final id = processInfo?.id;
+      if (id == null || id.isEmpty) {
+        apps[SearchModel.unknownApplicationId] = localizations.unknownApplication;
+      } else {
+        apps.putIfAbsent(id, () => processInfo!.name);
+      }
+    }
+
+    return [
+      for (final app in apps.entries)
+        _appFilterItem(app.value,
+            _AppFilterSelection(source: source, host: host, appId: app.key), level: level),
+    ];
+  }
+
+  PopupMenuItem<_AppFilterSelection> _appFilterItem(String label, _AppFilterSelection selection,
+      {int level = 0, bool bold = false}) {
+    final selected = _appFilterSelection == selection;
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    return PopupMenuItem<_AppFilterSelection>(
+      value: selection,
+      height: 34,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        SizedBox(
+            width: 16,
+            child: selected ? Icon(Icons.check, size: 15, color: primaryColor) : null),
+        SizedBox(width: level * 14),
+        Text(label,
+            style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: bold ? FontWeight.w600 : FontWeight.normal,
+                color: selected ? primaryColor : null)),
+      ]),
+    );
+  }
+
   Widget options(String title, Option option) {
     bool isCN = localizations.localeName == 'zh';
     return Container(
@@ -379,6 +515,21 @@ class SearchConditionsState extends State<SearchConditions> {
           ),
         ));
   }
+}
+
+class _AppFilterSelection {
+  final ClientSource source;
+  final String? host;
+  final String? appId;
+
+  const _AppFilterSelection({this.source = ClientSource.all, this.host, this.appId});
+
+  @override
+  bool operator ==(Object other) =>
+      other is _AppFilterSelection && source == other.source && host == other.host && appId == other.appId;
+
+  @override
+  int get hashCode => Object.hash(source, host, appId);
 }
 
 class DropdownMenu<T> extends StatefulWidget {

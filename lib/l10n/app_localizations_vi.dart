@@ -118,6 +118,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get remoteDeviceList => 'Danh sách thiết bị từ xa';
 
   @override
+  String get unknownApplication => 'Unknown app';
+
+  @override
   String get myQRCode => 'Mã QR của tôi';
 
   @override

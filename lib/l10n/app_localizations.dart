@@ -322,6 +322,12 @@ abstract class AppLocalizations {
   /// **'Remote Device List'**
   String get remoteDeviceList;
 
+  /// No description provided for @unknownApplication.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown app'**
+  String get unknownApplication;
+
   /// No description provided for @myQRCode.
   ///
   /// In en, this message translates to:

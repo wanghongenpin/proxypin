@@ -118,6 +118,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get remoteDeviceList => 'Daftar perangkat jarak jauh';
 
   @override
+  String get unknownApplication => 'Unknown app';
+
+  @override
   String get myQRCode => 'QR saya';
 
   @override

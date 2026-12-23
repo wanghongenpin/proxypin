@@ -118,6 +118,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get remoteDeviceList => 'Remote Device List';
 
   @override
+  String get unknownApplication => 'Unknown app';
+
+  @override
   String get myQRCode => 'My QR Code';
 
   @override

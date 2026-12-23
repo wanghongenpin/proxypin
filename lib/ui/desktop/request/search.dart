@@ -16,6 +16,7 @@
 import 'package:flutter/material.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/network/http/content_type.dart';
+import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/ui/component/search_condition.dart';
 import 'package:proxypin/ui/component/utils.dart';
 
@@ -25,8 +26,14 @@ import '../../component/traffic_search.dart';
 /// @author wanghongen
 /// 2023/10/8
 class Search extends TrafficSearch {
+  /// 历史记录没有保存接入客户端地址，因此只在实时抓包列表显示应用筛选。
+  final bool showAppFilter;
 
-  const Search({super.key, super.onSearch, super.config});
+  /// 当前实时请求，用于生成设备和应用选项。
+  final Iterable<HttpRequest> requests;
+
+  const Search(
+      {super.key, super.onSearch, super.config, this.showAppFilter = false, this.requests = const []});
 
   @override
   State<StatefulWidget> createState() {
@@ -122,6 +129,8 @@ class SearchState extends TrafficSearchState<Search> {
                                     style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14),
                                     child: SearchConditions(
                                         searchModel: searchModel,
+                                        showAppFilter: widget.showAppFilter,
+                                        requests: widget.requests,
                                         onClose: () => Navigator.of(dialogContext).pop(),
                                         onSearch: applySearch))))))),
           ]);

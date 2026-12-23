@@ -118,6 +118,9 @@ class AppLocalizationsTh extends AppLocalizations {
   String get remoteDeviceList => 'รายการอุปกรณ์ระยะไกล';
 
   @override
+  String get unknownApplication => 'Unknown app';
+
+  @override
   String get myQRCode => 'QR ของฉัน';
 
   @override

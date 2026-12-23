@@ -35,6 +35,7 @@
   "connectRemote": "连接终端",
   "remoteDevice": "远程设备",
   "remoteDeviceList": "远程设备列表",
+  "unknownApplication": "未知应用",
   "myQRCode": "我的二维码",
   "theme": "主题",
   "themeColor": "主题颜色",

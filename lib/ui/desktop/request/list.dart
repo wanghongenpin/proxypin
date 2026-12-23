@@ -192,7 +192,12 @@ class DesktopRequestListState extends State<DesktopRequestListWidget> with Autom
                           ),
                         ])),
                         // 搜索挪到底部（旧版位置）
-                        Search(key: searchKey, onSearch: search, config: widget.searchConfig),
+                        Search(
+                            key: searchKey,
+                            onSearch: search,
+                            config: widget.searchConfig,
+                            showAppFilter: widget.searchConfig != null,
+                            requests: container.source),
                       ])));
             })));
   }

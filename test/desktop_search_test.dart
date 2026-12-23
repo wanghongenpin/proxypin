@@ -4,16 +4,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/network/http/content_type.dart';
 import 'package:proxypin/network/http/http.dart';
+import 'package:proxypin/network/util/process_info.dart';
 import 'package:proxypin/ui/component/model/search_model.dart';
 import 'package:proxypin/ui/component/search_condition.dart';
 import 'package:proxypin/ui/desktop/request/search.dart';
 
-Widget buildSearchApp({ValueChanged<SearchModel>? onSearch}) {
+Widget buildSearchApp(
+    {ValueChanged<SearchModel>? onSearch, bool showAppFilter = false, List<HttpRequest> requests = const []}) {
   return MaterialApp(
     locale: const Locale('zh'),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
-    home: Scaffold(body: Align(alignment: Alignment.bottomCenter, child: Search(onSearch: onSearch))),
+    home: Scaffold(
+        body: Align(
+            alignment: Alignment.bottomCenter,
+            child: Search(onSearch: onSearch, showAppFilter: showAppFilter, requests: requests))),
   );
 }
 
@@ -100,6 +105,50 @@ void main() {
     expect(find.byType(SearchConditions), findsNothing);
     expect(find.byType(Search), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('combined device and app filter submits one selection', (tester) async {
+    final submitted = <SearchModel>[];
+    final localRequest = HttpRequest(HttpMethod.get, 'https://example.test/')
+      ..remoteHost = '127.0.0.1'
+      ..processInfo = ProcessInfo('chrome', 'Chrome', '', os: 'macos');
+    final phoneRequest = HttpRequest(HttpMethod.get, 'https://example.test/')..remoteHost = '192.168.1.20';
+    await tester.pumpWidget(buildSearchApp(
+        onSearch: submitted.add, showAppFilter: true, requests: [localRequest, phoneRequest]));
+    await tester.pumpAndSettle();
+
+    final localizations = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+    await openSearchConditions(tester);
+    expect(find.text('${localizations.app}:'), findsOneWidget);
+    expect(find.byType(DropdownMenu), findsNWidgets(3));
+
+    await tester.tap(find.byKey(const ValueKey('application-filter')));
+    await tester.pumpAndSettle();
+    expect(find.text(localizations.local), findsOneWidget);
+    expect(find.text('Chrome'), findsOneWidget);
+    expect(find.text('192.168.1.20'), findsOneWidget);
+    expect(find.text(localizations.unknownApplication), findsOneWidget);
+
+    await tester.tap(find.text(localizations.unknownApplication).last);
+    await tester.pumpAndSettle();
+    final state = tester.state<SearchConditionsState>(find.byType(SearchConditions));
+    expect(state.searchModel.clientHost, '192.168.1.20');
+    expect(state.searchModel.applicationId, SearchModel.unknownApplicationId);
+
+    await tester.tap(find.text(localizations.confirm));
+    await tester.pumpAndSettle();
+    expect(submitted.last.clientHost, '192.168.1.20');
+    expect(submitted.last.applicationId, SearchModel.unknownApplicationId);
+  });
+
+  testWidgets('combined app filter is hidden without live capture config', (tester) async {
+    await tester.pumpWidget(buildSearchApp());
+    await tester.pumpAndSettle();
+
+    final localizations = AppLocalizations.of(tester.element(find.byType(Scaffold)))!;
+    await openSearchConditions(tester);
+    expect(find.text('${localizations.app}:'), findsNothing);
+    expect(find.byType(DropdownMenu), findsNWidgets(3));
   });
 
   testWidgets('Escape dismisses a filter menu before the search panel', (tester) async {

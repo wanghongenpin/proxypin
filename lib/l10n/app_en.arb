@@ -35,6 +35,7 @@
   "connectRemote": "Connect Remote",
   "remoteDevice": "Remote Device",
   "remoteDeviceList": "Remote Device List",
+  "unknownApplication": "Unknown app",
   "myQRCode": "My QR Code",
   "theme": "Theme",
   "followSystem": "Follow System",

@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import 'dart:io';
+
 import 'package:get/get.dart';
 import 'package:proxypin/network/http/content_type.dart';
 import 'package:proxypin/network/http/http.dart';
@@ -51,6 +53,15 @@ class SearchModel {
   // 协议过滤，可选：HTTP (any), WS, SSE, HTTP1, H2. 如果为空则不过滤
   Set<Protocol> protocols = {};
 
+  // 客户端设备来源；clientHost 非空时进一步限定到具体客户端 IP
+  ClientSource clientSource = ClientSource.all;
+  String? clientHost;
+
+  // 应用进程 ID，unknownApplicationId 表示未识别到应用的请求
+  String? applicationId;
+
+  static const String unknownApplicationId = '__unknown_application__';
+
   SearchModel([this.keyword]);
 
   // Only persist the keyword and how it is matched, not temporary traffic filters.
@@ -84,7 +95,10 @@ class SearchModel {
         statusCodeTo != null ||
         durationFromMs != null ||
         durationToMs != null ||
-        protocols.isNotEmpty;
+        protocols.isNotEmpty ||
+        clientSource != ClientSource.all ||
+        clientHost != null ||
+        applicationId != null;
   }
 
   bool get isEmpty {
@@ -103,6 +117,9 @@ class SearchModel {
     searchModel.durationFromMs = durationFromMs;
     searchModel.durationToMs = durationToMs;
     searchModel.protocols = Set.from(protocols);
+    searchModel.clientSource = clientSource;
+    searchModel.clientHost = clientHost;
+    searchModel.applicationId = applicationId;
     searchModel.caseSensitive = RxBool(caseSensitive.value);
     searchModel.isRegExp = RxBool(isRegExp.value);
     return searchModel;
@@ -144,6 +161,17 @@ class SearchModel {
       return true;
     }
 
+    if (!matchesClient(request.remoteHost)) {
+      return false;
+    }
+    if (applicationId != null) {
+      final appId = request.processInfo?.id;
+      if (applicationId == unknownApplicationId) {
+        if (appId != null && appId.isNotEmpty) return false;
+      } else if (appId != applicationId) {
+        return false;
+      }
+    }
     if (requestMethod != null && requestMethod != request.method) {
       return false;
     }
@@ -203,6 +231,38 @@ class SearchModel {
     }
 
     return false;
+  }
+
+  /// 按接入代理的客户端地址筛选；指定 [clientHost] 时优先匹配具体设备。
+  bool matchesClient(String? host) {
+    if (clientHost != null) return host == clientHost;
+    switch (clientSource) {
+      case ClientSource.all:
+        return true;
+      case ClientSource.local:
+        return isLocalClient(host);
+      case ClientSource.remote:
+        return isRemoteClient(host);
+    }
+  }
+
+  static bool isLocalClient(String? host) => host != null && host.isNotEmpty && !isRemoteClient(host);
+
+  /// [remoteHost] 是接入代理的客户端地址。缺少该信息的历史请求不匹配。
+  static bool isRemoteClient(String? host) {
+    if (host == null || host.isEmpty || host.toLowerCase() == 'localhost') {
+      return false;
+    }
+    final address = InternetAddress.tryParse(host.split('%').first);
+    if (address == null) {
+      return false;
+    }
+    final normalizedHost = address.address.toLowerCase();
+    if ((address.type == InternetAddressType.IPv4 && normalizedHost.startsWith('127.')) ||
+        normalizedHost.startsWith('::ffff:127.')) {
+      return false;
+    }
+    return !address.isLoopback;
   }
 
   bool _matchProtocol(Protocol p, HttpRequest request, HttpResponse? response) {
@@ -284,3 +344,6 @@ enum Option {
 
 /// 协议快速筛选
 enum Protocol { http, https, ws, sse, http1, h2 }
+
+/// 接入代理的客户端来源
+enum ClientSource { all, local, remote }

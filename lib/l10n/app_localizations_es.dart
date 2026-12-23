@@ -118,6 +118,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get remoteDeviceList => 'Lista de dispositivos remotos';
 
   @override
+  String get unknownApplication => 'Unknown app';
+
+  @override
   String get myQRCode => 'Mi QR';
 
   @override

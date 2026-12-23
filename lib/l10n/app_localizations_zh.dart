@@ -118,6 +118,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteDeviceList => '远程设备列表';
 
   @override
+  String get unknownApplication => '未知应用';
+
+  @override
   String get myQRCode => '我的二维码';
 
   @override
@@ -1625,6 +1628,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get remoteDeviceList => '遠端裝置列表';
+
+  @override
+  String get unknownApplication => '未知應用';
 
   @override
   String get myQRCode => '我的二維碼';

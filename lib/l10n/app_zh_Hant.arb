@@ -33,6 +33,7 @@
   "connectRemote": "連接終端",
   "remoteDevice": "遠端裝置",
   "remoteDeviceList": "遠端裝置列表",
+  "unknownApplication": "未知應用",
   "myQRCode": "我的二維碼",
   "theme": "主題",
   "themeColor": "主題顏色",
