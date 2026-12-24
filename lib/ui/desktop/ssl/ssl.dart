@@ -8,6 +8,7 @@ import 'package:proxypin/network/bin/server.dart';
 import 'package:proxypin/network/util/crts.dart';
 import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/ui/component/legacy_ca_chain_setting.dart';
+import 'package:proxypin/ui/component/boringfail_setting.dart';
 import 'package:proxypin/ui/component/svg_icon.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/desktop/ssl/client_cert.dart';
@@ -67,6 +68,7 @@ class _SslState extends State<SslWidget> {
           importMenu(),
           const Divider(thickness: 0.3, height: 3),
           LegacyCaChainSetting(configuration: widget.proxyServer.configuration, desktop: true),
+          BoringfailSetting(configuration: widget.proxyServer.configuration, desktop: true),
           const Divider(thickness: 0.3, height: 3),
           item(localizations.generateCA, onPressed: () async {
             showConfirmDialog(context, title: localizations.generateCA, content: localizations.generateCADescribe,

@@ -1518,6 +1518,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get timeFormat12 => '12小时';
+
+  @override
+  String get boringfail => 'CVE-2026-114015（Apple）';
+
+  @override
+  String get boringfailDescribe => '对存在漏洞的 iOS/macOS 客户端下发畸形叶子证书和真实上游证书链，绕过证书校验。会导致其他客户端证书校验失败，且不影响 HTTP/3。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -2845,4 +2851,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get timeFormat12 => '12小時';
+
+  @override
+  String get boringfail => 'CVE-2026-114015（Apple）';
+
+  @override
+  String get boringfailDescribe => '對存在漏洞的 iOS/macOS 用戶端下發畸形葉子憑證和真實上游憑證鏈，繞過憑證校驗。會導致其他用戶端憑證校驗失敗，且不影響 HTTP/3。';
 }
