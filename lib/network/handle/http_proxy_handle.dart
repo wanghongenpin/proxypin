@@ -279,12 +279,8 @@ class HttpProxyChannelHandler extends ChannelHandler<HttpRequest> {
       return proxyChannel;
     }
 
-    HostAndPort remoteAddress = hostAndPort;
-
-    final ProxyInfo? socksProxy = channelContext.getAttribute(AttributeKeys.socks5Proxy);
-    if (socksProxy != null) {
-      remoteAddress = hostAndPort.copyWith(host: socksProxy.host, port: socksProxy.port!);
-    }
+    // SOCKS5 CONNECT 目标是真实 TCP 落点，与 TLS 转发/MQTT 嗅探路径共用同一解析规则。
+    HostAndPort remoteAddress = channelContext.resolveConnectTarget(hostAndPort);
 
     for (var interceptor in interceptors) {
       remoteAddress = await interceptor.preConnect(remoteAddress);

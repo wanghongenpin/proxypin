@@ -81,7 +81,9 @@ void main() {
       client.add([5, 1, 0, 1, ...loopback.rawAddress, origin.port >> 8, origin.port & 255]);
       expect(await read(10), [5, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
 
-      final hello = _clientHello(extensions: withSni, domain: 'localhost');
+      // 带 SNI 时故意使用不可解析的域名：TCP 必须连到 SOCKS5 CONNECT 指定的
+      // 回环目标，而不是按 SNI 主机重新解析（见 ChannelContext.resolveConnectTarget）。
+      final hello = _clientHello(extensions: withSni, domain: 'sni.invalid');
       client.add(hello);
       final upstream = await origin.first.timeout(const Duration(seconds: 5));
       addTearDown(upstream.destroy);

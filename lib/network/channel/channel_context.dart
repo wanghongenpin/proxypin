@@ -252,6 +252,20 @@ class ChannelContext {
     return client.connect(hostAndPort, channelContext);
   }
 
+  /// 解析实际的 TCP 连接目标。
+  ///
+  /// SOCKS5 CONNECT 已经确定了目标主机和端口，这是真实的 TCP 落点；入参
+  /// [logical] 可能来自 SNI 或 HTTP Host（域名），只用于 TLS SNI、证书生成、
+  /// 过滤与展示，不能覆盖 SOCKS5 客户端明确请求的地址。HTTP 代理、TLS 转发
+  /// 和 MQTT 嗅探三条上游连接路径共用此规则。
+  HostAndPort resolveConnectTarget(HostAndPort logical) {
+    final socksProxy = getAttribute<ProxyInfo>(AttributeKeys.socks5Proxy);
+    if (socksProxy == null) {
+      return logical;
+    }
+    return logical.copyWith(host: socksProxy.host, port: socksProxy.port ?? logical.port);
+  }
+
   T? getAttribute<T>(String key) {
     if (!_attributes.containsKey(key)) {
       return null;

@@ -253,7 +253,10 @@ class Server extends Network {
       remoteChannel = channelContext.serverChannel;
 
       if (!isHttp || HostFilter.filter(hostAndPort.host) || !configuration.enableSsl) {
-        remoteChannel = remoteChannel ?? await channelContext.connectServerChannel(hostAndPort, RelayHandler(channel));
+        // hostAndPort 的主机可能来自 SNI，TCP 落点仍以 SOCKS5 CONNECT 目标为准。
+        final connectTarget = channelContext.resolveConnectTarget(hostAndPort);
+        remoteChannel =
+            remoteChannel ?? await channelContext.connectServerChannel(connectTarget, RelayHandler(channel));
         relay(channel, remoteChannel);
         channel.dispatcher.channelRead(channelContext, channel, data);
         return;
