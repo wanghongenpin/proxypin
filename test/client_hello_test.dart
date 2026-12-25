@@ -1,6 +1,12 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:proxypin/network/bin/configuration.dart';
+import 'package:proxypin/network/channel/network.dart';
+import 'package:proxypin/network/handle/http_proxy_handle.dart';
+import 'package:proxypin/network/http/codec.dart';
 import 'package:proxypin/network/util/cert/emudhra.dart';
 import 'package:proxypin/network/util/cert/legacy_chain_selector.dart';
 import 'package:proxypin/network/util/client_hello.dart';
@@ -20,7 +26,7 @@ Uint8List _wrapClientHelloBody(List<int> body) {
   return Uint8List.fromList([0x16, 0x03, 0x01, ..._u16(handshake.length), ...handshake]);
 }
 
-Uint8List _clientHello({bool extensions = true}) {
+Uint8List _clientHello({bool extensions = true, String domain = 'example.com'}) {
   var cipherBytes = <int>[
     for (var cipher in [0x0a0a, 0x1301, 0xc02f]) ..._u16(cipher),
   ];
@@ -29,7 +35,7 @@ Uint8List _clientHello({bool extensions = true}) {
   body.addAll(_vector1([0]));
 
   if (extensions) {
-    var host = 'example.com'.codeUnits;
+    var host = domain.codeUnits;
     var serverName = <int>[0, ..._u16(host.length), ...host];
     var groups = <int>[
       for (var group in [0x1a1a, 29, 23]) ..._u16(group),
@@ -49,6 +55,40 @@ Uint8List _clientHello({bool extensions = true}) {
 }
 
 void main() {
+  for (final withSni in [true, false]) {
+    test('SOCKS5 relays TLS to the requested port ${withSni ? "with" : "without"} SNI', () async {
+      final loopback = InternetAddress.loopbackIPv4;
+      final origin = await ServerSocket.bind(loopback, 0);
+      addTearDown(origin.close);
+      final proxy = Server(Configuration.fromJson({'enableSsl': false}))
+        ..initChannel((channel) {
+          channel.dispatcher.channelHandle(HttpServerCodec(), HttpProxyChannelHandler(interceptors: []));
+        });
+      final listener = await proxy.bind(0);
+      addTearDown(proxy.stop);
+
+      final client = await Socket.connect(loopback, listener.port);
+      addTearDown(client.destroy);
+      final replies = StreamIterator(client.expand((bytes) => bytes));
+      addTearDown(replies.cancel);
+      Future<List<int>> read(int count) async => [
+        for (var i = 0; i < count; i++)
+          if (await replies.moveNext()) replies.current,
+      ];
+
+      client.add([5, 1, 0]);
+      expect(await read(2), [5, 0]);
+      client.add([5, 1, 0, 1, ...loopback.rawAddress, origin.port >> 8, origin.port & 255]);
+      expect(await read(10), [5, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
+
+      final hello = _clientHello(extensions: withSni, domain: 'localhost');
+      client.add(hello);
+      final upstream = await origin.first.timeout(const Duration(seconds: 5));
+      addTearDown(upstream.destroy);
+      expect(await upstream.expand((bytes) => bytes).take(hello.length).toList(), hello);
+    });
+  }
+
   group('TLS ClientHello parser', () {
     test('parses JA3 fields and removes GREASE values', () {
       var hello = TlsClientHello.parse(_clientHello());
