@@ -69,6 +69,9 @@ class Configuration {
   String _emudhraChain = EmudhraChains.off;
   final StreamController<String> _emudhraChainChanges = StreamController<String>.broadcast();
 
+  // CVE-2026-114015: 对旧版 Apple 客户端下发畸形叶子 + 目标真实证书链; 默认关闭
+  bool boringfail = false;
+
   String get emudhraChain => _emudhraChain;
 
   Stream<String> get emudhraChainChanges => _emudhraChainChanges.stream;
@@ -117,6 +120,7 @@ class Configuration {
     enableSystemProxy = config['enableSystemProxy'] ?? (config['enableDesktop'] ?? true);
     enableSocks5 = config['enableSocks5'] ?? true;
     enabledHttp2 = config['enabledHttp2'] ?? false;
+    boringfail = config['boringfail'] == true;
 
     //兼容旧 PR 的布尔开关; 新配置以 emudhraChain 为准, 未知值安全关闭
     var configuredChain = config['emudhraChain'];
@@ -187,6 +191,7 @@ class Configuration {
       'historyCacheTime': historyCacheTime,
       'enabledHttp2': enabledHttp2,
       'emudhraChain': emudhraChain,
+      'boringfail': boringfail,
       'whitelist': HostFilter.whitelist.toJson(),
       'blacklist': HostFilter.blacklist.toJson(),
     };

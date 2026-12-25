@@ -3051,6 +3051,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'12h'**
   String get timeFormat12;
+
+  /// No description provided for @boringfail.
+  ///
+  /// In en, this message translates to:
+  /// **'CVE-2026-114015 (Apple)'**
+  String get boringfail;
+
+  /// No description provided for @boringfailDescribe.
+  ///
+  /// In en, this message translates to:
+  /// **'Serve a malformed certificate plus the genuine upstream chain to bypass certificate validation on vulnerable iOS/macOS clients. Breaks certificate validation for other clients; HTTP/3 is unaffected.'**
+  String get boringfailDescribe;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -444,5 +444,7 @@
   "timeFormat": "時間格式",
   "timeFormatSubtitle": "請求列表時間顯示格式 (12小時 / 24小時)",
   "timeFormat24": "24小時",
-  "timeFormat12": "12小時"
+  "timeFormat12": "12小時",
+  "boringfail": "CVE-2026-114015（Apple）",
+  "boringfailDescribe": "對存在漏洞的 iOS/macOS 用戶端下發畸形葉子憑證和真實上游憑證鏈，繞過憑證校驗。會導致其他用戶端憑證校驗失敗，且不影響 HTTP/3。"
 }

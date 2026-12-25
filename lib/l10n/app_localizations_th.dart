@@ -1529,4 +1529,11 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get timeFormat12 => '12 ชม.';
+
+  @override
+  String get boringfail => 'CVE-2026-114015 (Apple)';
+
+  @override
+  String get boringfailDescribe =>
+      'Serve a malformed certificate plus the genuine upstream chain to bypass certificate validation on vulnerable iOS/macOS clients. Breaks certificate validation for other clients; HTTP/3 is unaffected.';
 }

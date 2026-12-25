@@ -541,5 +541,7 @@
   "timeFormat": "Time Format",
   "timeFormatSubtitle": "Request timestamp display (12h / 24h)",
   "timeFormat24": "24h",
-  "timeFormat12": "12h"
+  "timeFormat12": "12h",
+  "boringfail": "CVE-2026-114015 (Apple)",
+  "boringfailDescribe": "Serve a malformed certificate plus the genuine upstream chain to bypass certificate validation on vulnerable iOS/macOS clients. Breaks certificate validation for other clients; HTTP/3 is unaffected."
 }
