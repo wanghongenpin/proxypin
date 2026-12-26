@@ -35,7 +35,35 @@ class MobileFilterWidget extends StatefulWidget {
   final Configuration configuration;
   final HostList hostList;
 
-  const MobileFilterWidget({super.key, required this.configuration, required this.hostList});
+  /// AppBar 标题，默认域名过滤；API 过滤传入 [AppLocalizations.apiFilter]。
+  final String? appBarTitle;
+
+  /// 名单标题/描述，默认按 [HostList] 运行时类型推断为域名白/黑名单。
+  final String? title;
+  final String? subtitle;
+
+  /// 新增/编辑弹窗与列表的 API/URL 定制（与桌面端对齐）。
+  final String? entryLabel;
+  final String? entryHint;
+  final String? listHeader;
+  final String? exportFileName;
+  final String Function(String pattern)? displayBuilder;
+  final RegExp Function(String value)? compiler;
+
+  const MobileFilterWidget({
+    super.key,
+    required this.configuration,
+    required this.hostList,
+    this.appBarTitle,
+    this.title,
+    this.subtitle,
+    this.entryLabel,
+    this.entryHint,
+    this.listHeader,
+    this.exportFileName,
+    this.displayBuilder,
+    this.compiler,
+  });
 
   @override
   State<MobileFilterWidget> createState() => _MobileFilterState();
@@ -54,12 +82,14 @@ class _MobileFilterState extends State<MobileFilterWidget> {
 
   @override
   Widget build(BuildContext context) {
-    var title = widget.hostList.runtimeType == Whites ? localizations.domainWhitelist : localizations.domainBlacklist;
-    var subtitle =
-        widget.hostList.runtimeType == Whites ? localizations.domainWhitelistDescribe : localizations.domainBlacklist;
+    var isWhitelist = widget.hostList.runtimeType == Whites;
+    var title = widget.title ?? (isWhitelist ? localizations.domainWhitelist : localizations.domainBlacklist);
+    var subtitle = widget.subtitle ??
+        (isWhitelist ? localizations.domainWhitelistDescribe : localizations.domainBlacklistDescribe);
 
     return Scaffold(
-        appBar: AppBar(title: Text(localizations.domainFilter, style: const TextStyle(fontSize: 16))),
+        appBar: AppBar(
+            title: Text(widget.appBarTitle ?? localizations.domainFilter, style: const TextStyle(fontSize: 16))),
         body: Container(
           padding: const EdgeInsets.all(10),
           child: DomainFilter(
@@ -67,7 +97,13 @@ class _MobileFilterState extends State<MobileFilterWidget> {
               subtitle: subtitle,
               hostList: widget.hostList,
               configuration: widget.configuration,
-              hostEnableNotifier: hostEnableNotifier),
+              hostEnableNotifier: hostEnableNotifier,
+              entryLabel: widget.entryLabel,
+              entryHint: widget.entryHint,
+              listHeader: widget.listHeader,
+              exportFileName: widget.exportFileName,
+              displayBuilder: widget.displayBuilder,
+              compiler: widget.compiler),
         ));
   }
 }
@@ -79,13 +115,29 @@ class DomainFilter extends StatefulWidget {
   final Configuration configuration;
   final ValueNotifier<bool> hostEnableNotifier;
 
+  /// Add/edit dialog field customization (API filter).
+  final String? entryLabel;
+  final String? entryHint;
+  final String Function(String pattern)? displayBuilder;
+  final RegExp Function(String value)? compiler;
+
+  /// List column header and share file name.
+  final String? listHeader;
+  final String? exportFileName;
+
   const DomainFilter(
       {super.key,
       required this.title,
       required this.subtitle,
       required this.hostList,
       required this.hostEnableNotifier,
-      required this.configuration});
+      required this.configuration,
+      this.entryLabel,
+      this.entryHint,
+      this.displayBuilder,
+      this.compiler,
+      this.listHeader,
+      this.exportFileName});
 
   @override
   State<StatefulWidget> createState() {
@@ -130,7 +182,15 @@ class _DomainFilterState extends State<DomainFilter> {
               icon: const Icon(Icons.input_rounded, size: 20), onPressed: import, label: Text(localizations.import)),
           const SizedBox(width: 5),
         ]),
-        Expanded(child: DomainList(widget.hostList, onChange: () => changed = true))
+        Expanded(
+            child: DomainList(widget.hostList,
+                onChange: () => changed = true,
+                headerLabel: widget.listHeader,
+                exportFileName: widget.exportFileName,
+                displayBuilder: widget.displayBuilder,
+                entryLabel: widget.entryLabel,
+                entryHint: widget.entryHint,
+                compiler: widget.compiler))
       ],
     );
   }
@@ -161,7 +221,14 @@ class _DomainFilterState extends State<DomainFilter> {
   }
 
   void add() {
-    showDialog(context: context, builder: (BuildContext context) => DomainAddDialog(hostList: widget.hostList))
+    showDialog(
+            context: context,
+            builder: (BuildContext context) => DomainAddDialog(
+                hostList: widget.hostList,
+                labelText: widget.entryLabel,
+                hintText: widget.entryHint,
+                displayBuilder: widget.displayBuilder,
+                compiler: widget.compiler))
         .then((value) {
       if (value != null) {
         setState(() {
@@ -173,12 +240,28 @@ class _DomainFilterState extends State<DomainFilter> {
 }
 
 
-///域名列表
+///域名/API 规则列表
 class DomainList extends StatefulWidget {
   final HostList hostList;
   final Function onChange;
+  final String? headerLabel;
+  final String? exportFileName;
+  final String Function(String pattern)? displayBuilder;
+  final String? entryLabel;
+  final String? entryHint;
+  final RegExp Function(String value)? compiler;
 
-  const DomainList(this.hostList, {super.key, required this.onChange});
+  const DomainList(
+    this.hostList, {
+    super.key,
+    required this.onChange,
+    this.headerLabel,
+    this.exportFileName,
+    this.displayBuilder,
+    this.entryLabel,
+    this.entryHint,
+    this.compiler,
+  });
 
   @override
   State<StatefulWidget> createState() => _DomainListState();
@@ -196,6 +279,8 @@ class _DomainListState extends State<DomainList> {
     widget.onChange.call();
   }
 
+  String _display(String pattern) => widget.displayBuilder?.call(pattern) ?? pattern.replaceAll(".*", "*");
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -211,7 +296,7 @@ class _DomainListState extends State<DomainList> {
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
                   Container(width: 15),
-                  const Expanded(child: Text('Host')),
+                  Expanded(child: Text(widget.headerLabel ?? localizations.domain)),
                 ],
               ),
               const Divider(thickness: 0.5),
@@ -295,8 +380,7 @@ class _DomainListState extends State<DomainList> {
               child: Row(
                 children: [
                   const SizedBox(width: 15),
-                  Expanded(
-                      child: Text(list[index].pattern.replaceAll(".*", "*"), style: const TextStyle(fontSize: 14))),
+                  Expanded(child: Text(_display(list[index].pattern), style: const TextStyle(fontSize: 14))),
                 ],
               )));
     });
@@ -307,7 +391,13 @@ class _DomainListState extends State<DomainList> {
         context: context,
         barrierDismissible: false,
         builder: (BuildContext context) {
-          return DomainAddDialog(hostList: widget.hostList, index: index);
+          return DomainAddDialog(
+              hostList: widget.hostList,
+              index: index,
+              labelText: widget.entryLabel,
+              hintText: widget.entryHint,
+              displayBuilder: widget.displayBuilder,
+              compiler: widget.compiler);
         }).then((value) {
       if (value != null) {
         setState(() {
@@ -337,7 +427,7 @@ class _DomainListState extends State<DomainList> {
                     }),
                 CupertinoActionSheetAction(
                     onPressed: () {
-                      Clipboard.setData(ClipboardData(text: widget.hostList.list[index].pattern.replaceAll(".*", "*")));
+                      Clipboard.setData(ClipboardData(text: _display(widget.hostList.list[index].pattern)));
                       FlutterToastr.show(localizations.copied, context);
                       Navigator.of(context).pop();
                     },
@@ -381,11 +471,10 @@ class _DomainListState extends State<DomainList> {
   Future<void> export(List<int> indexes) async {
     if (indexes.isEmpty) return;
 
-    String fileName = 'host-filters.config';
+    String fileName = widget.exportFileName ?? 'host-filters.config';
     var list = [];
     for (var index in indexes) {
-      String rule = widget.hostList.list[index].pattern;
-      list.add(rule);
+      list.add(_display(widget.hostList.list[index].pattern));
     }
 
     RenderBox? box;

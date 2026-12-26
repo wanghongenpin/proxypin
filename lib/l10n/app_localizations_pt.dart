@@ -454,7 +454,25 @@ class AppLocalizationsPt extends AppLocalizations {
   String get domainBlacklist => 'Proxy Domain Blacklist';
 
   @override
-  String get domainFilter => 'Proxy Domain List';
+  String get domainFilter => 'Domain Filter';
+
+  @override
+  String get apiFilter => 'API Filter';
+
+  @override
+  String get apiWhitelist => 'API Whitelist';
+
+  @override
+  String get apiBlacklist => 'API Blacklist';
+
+  @override
+  String get apiWhitelistDescribe => 'Only whitelisted requests are recorded; overrides the blacklist';
+
+  @override
+  String get apiBlacklistDescribe => 'Matched requests are forwarded but not recorded';
+
+  @override
+  String get urlOrPath => 'URL / Path';
 
   @override
   String get appWhitelist => 'App Whitelist';
@@ -1878,6 +1896,24 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get domainFilter => 'Filtro de domínios';
+
+  @override
+  String get apiFilter => 'Filtro de API';
+
+  @override
+  String get apiWhitelist => 'Lista branca de API';
+
+  @override
+  String get apiBlacklist => 'Lista negra de API';
+
+  @override
+  String get apiWhitelistDescribe => 'Apenas solicitações na lista branca são registradas; substitui a lista negra';
+
+  @override
+  String get apiBlacklistDescribe => 'Solicitações correspondentes são encaminhadas, mas não registradas';
+
+  @override
+  String get urlOrPath => 'URL / Caminho';
 
   @override
   String get appWhitelist => 'Lista branca de apps';

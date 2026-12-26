@@ -105,7 +105,7 @@ class _SettingState extends State<Setting> {
                 },
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
               _ProxyMenu(proxyServer: widget.proxyServer),
-              item(localizations.domainFilter, onPressed: hostFilter),
+              item(localizations.filter, onPressed: hostFilter),
               item(localizations.hosts, onPressed: hosts),
               item(localizations.requestBlock, onPressed: showRequestBlock),
               item(localizations.requestRewrite, onPressed: requestRewrite),

@@ -991,8 +991,44 @@ abstract class AppLocalizations {
   /// No description provided for @domainFilter.
   ///
   /// In en, this message translates to:
-  /// **'Proxy Domain List'**
+  /// **'Domain Filter'**
   String get domainFilter;
+
+  /// No description provided for @apiFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'API Filter'**
+  String get apiFilter;
+
+  /// No description provided for @apiWhitelist.
+  ///
+  /// In en, this message translates to:
+  /// **'API Whitelist'**
+  String get apiWhitelist;
+
+  /// No description provided for @apiBlacklist.
+  ///
+  /// In en, this message translates to:
+  /// **'API Blacklist'**
+  String get apiBlacklist;
+
+  /// No description provided for @apiWhitelistDescribe.
+  ///
+  /// In en, this message translates to:
+  /// **'Only whitelisted requests are recorded; overrides the blacklist'**
+  String get apiWhitelistDescribe;
+
+  /// No description provided for @apiBlacklistDescribe.
+  ///
+  /// In en, this message translates to:
+  /// **'Matched requests are forwarded but not recorded'**
+  String get apiBlacklistDescribe;
+
+  /// No description provided for @urlOrPath.
+  ///
+  /// In en, this message translates to:
+  /// **'URL / Path'**
+  String get urlOrPath;
 
   /// No description provided for @appWhitelist.
   ///

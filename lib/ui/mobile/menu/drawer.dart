@@ -18,6 +18,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/network/bin/server.dart';
+import 'package:proxypin/network/components/api_filter.dart';
 import 'package:proxypin/network/components/host_filter.dart';
 import 'package:proxypin/network/components/manager/hosts_manager.dart';
 import 'package:proxypin/network/components/manager/request_block_manager.dart';
@@ -25,6 +26,7 @@ import 'package:proxypin/network/components/manager/request_breakpoint_manager.d
 import 'package:proxypin/network/components/manager/request_rewrite_manager.dart';
 import 'package:proxypin/network/http/http.dart';
 import 'package:proxypin/network/util/system_proxy.dart';
+import 'package:proxypin/network/util/url_pattern.dart';
 import 'package:proxypin/storage/histories.dart';
 import 'package:proxypin/ui/mobile/menu/weak_network_tile.dart';
 import 'package:proxypin/ui/mobile/setting/hosts.dart';
@@ -391,6 +393,42 @@ class FilterMenu extends StatelessWidget {
                           context,
                           MobileFilterWidget(
                               configuration: proxyServer.configuration, hostList: HostFilter.blacklist))),
+                  Divider(height: 0, thickness: 0.4, color: Theme.of(context).dividerColor.withValues(alpha: 0.22)),
+                  ListTile(
+                      title: Text(localizations.apiWhitelist),
+                      trailing: const Icon(Icons.arrow_right),
+                      onTap: () => navigator(
+                          context,
+                          MobileFilterWidget(
+                              configuration: proxyServer.configuration,
+                              hostList: ApiFilter.whitelist,
+                              appBarTitle: localizations.apiFilter,
+                              title: localizations.apiWhitelist,
+                              subtitle: localizations.apiWhitelistDescribe,
+                              entryLabel: localizations.urlOrPath,
+                              entryHint: 'https://api.example.com/v1/*',
+                              listHeader: 'URL',
+                              exportFileName: 'api-filters.config',
+                              displayBuilder: UrlPattern.toWildcard,
+                              compiler: (value) => UrlPattern.toRegExp(value)))),
+                  Divider(height: 0, thickness: 0.4, color: Theme.of(context).dividerColor.withValues(alpha: 0.22)),
+                  ListTile(
+                      title: Text(localizations.apiBlacklist),
+                      trailing: const Icon(Icons.arrow_right),
+                      onTap: () => navigator(
+                          context,
+                          MobileFilterWidget(
+                              configuration: proxyServer.configuration,
+                              hostList: ApiFilter.blacklist,
+                              appBarTitle: localizations.apiFilter,
+                              title: localizations.apiBlacklist,
+                              subtitle: localizations.apiBlacklistDescribe,
+                              entryLabel: localizations.urlOrPath,
+                              entryHint: 'https://api.example.com/v1/*',
+                              listHeader: 'URL',
+                              exportFileName: 'api-filters.config',
+                              displayBuilder: UrlPattern.toWildcard,
+                              compiler: (value) => UrlPattern.toRegExp(value)))),
                   Platform.isIOS
                       ? const SizedBox()
                       : Column(mainAxisSize: MainAxisSize.min, children: [

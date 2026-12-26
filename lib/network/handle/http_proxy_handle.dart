@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:proxypin/network/bin/listener.dart';
 import 'package:proxypin/network/channel/channel.dart';
 import 'package:proxypin/network/channel/channel_context.dart';
+import 'package:proxypin/network/components/api_filter.dart';
 import 'package:proxypin/network/components/host_filter.dart';
 import 'package:proxypin/network/components/interceptor.dart';
 import 'package:proxypin/network/components/manager/request_rewrite_manager.dart';
@@ -112,7 +113,9 @@ class HttpProxyChannelHandler extends ChannelHandler<HttpRequest> {
     if (httpRequest.method != HttpMethod.connect) {
       // log.d(
       //     "[${channel.id}] streamId:${httpRequest.streamId ?? ''} ${httpRequest.protocolVersion}  ${httpRequest.method.name} ${httpRequest.requestUrl}");
-      if (HostFilter.filter(httpRequest.hostAndPort?.host)) {
+      // 域名过滤工作在 CONNECT/SNI 层；API 过滤在解密后按完整 URL/路径匹配。
+      // 命中后与域名过滤一致：跳过拦截器链与抓包记录，请求仍原样转发。
+      if (HostFilter.filter(httpRequest.hostAndPort?.host) || ApiFilter.filter(httpRequest.requestUrl)) {
         if (remoteChannel != null) await channelContext.writeForwardedRequest(remoteChannel, httpRequest);
         return;
       }
@@ -368,8 +371,10 @@ class HttpResponseProxyHandler extends ChannelHandler<HttpResponse> {
     var request = msg.request ?? channelContext.currentRequest;
     request?.response = msg;
 
-    //域名是否过滤
-    if (HostFilter.filter(request?.hostAndPort?.host) || request?.method == HttpMethod.connect) {
+    //域名或 API/URL 是否过滤：命中则跳过响应拦截器链与记录，直接回写客户端
+    if (HostFilter.filter(request?.hostAndPort?.host) ||
+        ApiFilter.filter(request?.requestUrl) ||
+        request?.method == HttpMethod.connect) {
       await clientChannel.write(channelContext, msg);
       return true;
     }

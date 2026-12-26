@@ -454,7 +454,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get domainBlacklist => 'Proxy Domain Blacklist';
 
   @override
-  String get domainFilter => 'Proxy Domain List';
+  String get domainFilter => 'Domain Filter';
+
+  @override
+  String get apiFilter => 'API Filter';
+
+  @override
+  String get apiWhitelist => 'API Whitelist';
+
+  @override
+  String get apiBlacklist => 'API Blacklist';
+
+  @override
+  String get apiWhitelistDescribe => 'Only whitelisted requests are recorded; overrides the blacklist';
+
+  @override
+  String get apiBlacklistDescribe => 'Matched requests are forwarded but not recorded';
+
+  @override
+  String get urlOrPath => 'URL / Path';
 
   @override
   String get appWhitelist => 'App Whitelist';

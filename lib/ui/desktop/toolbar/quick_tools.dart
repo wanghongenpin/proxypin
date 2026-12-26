@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/mcp/mcp_service.dart';
 import 'package:proxypin/network/bin/server.dart';
+import 'package:proxypin/network/components/api_filter.dart';
 import 'package:proxypin/network/components/host_filter.dart';
 import 'package:proxypin/network/components/manager/hosts_manager.dart';
 import 'package:proxypin/network/components/manager/network_condition_manager.dart';
@@ -125,8 +126,13 @@ final settingQuickTools = <QuickTool>[
   QuickTool(
       id: 'domainFilter',
       icon: 'funnel',
-      name: (l) => l.domainFilter,
-      isActive: (_) async => HostFilter.whitelist.enabled || HostFilter.blacklist.enabled,
+      name: (l) => l.filter,
+      isActive: (_) async {
+        return HostFilter.whitelist.enabled ||
+            HostFilter.blacklist.enabled ||
+            ApiFilter.whitelist.enabled ||
+            ApiFilter.blacklist.enabled;
+      },
       launch: (context, proxyServer) async {
         await showDialog(
             barrierDismissible: false,

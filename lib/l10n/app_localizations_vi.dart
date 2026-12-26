@@ -457,6 +457,24 @@ class AppLocalizationsVi extends AppLocalizations {
   String get domainFilter => 'Bộ lọc miền';
 
   @override
+  String get apiFilter => 'Lọc API';
+
+  @override
+  String get apiWhitelist => 'Danh sách trắng API';
+
+  @override
+  String get apiBlacklist => 'Danh sách đen API';
+
+  @override
+  String get apiWhitelistDescribe => 'Chỉ ghi lại yêu cầu trong danh sách trắng; vô hiệu danh sách đen';
+
+  @override
+  String get apiBlacklistDescribe => 'Yêu cầu khớp vẫn được chuyển tiếp nhưng không ghi lại';
+
+  @override
+  String get urlOrPath => 'URL / Đường dẫn';
+
+  @override
   String get appWhitelist => 'Danh sách trắng ứng dụng';
 
   @override

@@ -453,7 +453,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get domainBlacklist => '代理域名黑名单';
 
   @override
-  String get domainFilter => '域名代理列表';
+  String get domainFilter => '域名过滤';
+
+  @override
+  String get apiFilter => 'API 过滤';
+
+  @override
+  String get apiWhitelist => 'API 白名单';
+
+  @override
+  String get apiBlacklist => 'API 黑名单';
+
+  @override
+  String get apiWhitelistDescribe => '仅记录白名单内请求，启用后黑名单失效';
+
+  @override
+  String get apiBlacklistDescribe => '命中的请求照常转发，但不记录';
+
+  @override
+  String get urlOrPath => 'URL / 路径';
 
   @override
   String get appWhitelist => '应用白名单';
@@ -1959,7 +1977,25 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get domainBlacklist => '代理網域名稱黑名單';
 
   @override
-  String get domainFilter => '網域名稱代理列表';
+  String get domainFilter => '網域過濾';
+
+  @override
+  String get apiFilter => 'API 過濾';
+
+  @override
+  String get apiWhitelist => 'API 白名單';
+
+  @override
+  String get apiBlacklist => 'API 黑名單';
+
+  @override
+  String get apiWhitelistDescribe => '僅記錄白名單內請求，啟用後黑名單失效';
+
+  @override
+  String get apiBlacklistDescribe => '命中的請求照常轉發，但不記錄';
+
+  @override
+  String get urlOrPath => 'URL / 路徑';
 
   @override
   String get appWhitelist => '應用程式白名單';

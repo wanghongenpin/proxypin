@@ -457,6 +457,24 @@ class AppLocalizationsEs extends AppLocalizations {
   String get domainFilter => 'Filtro de dominios';
 
   @override
+  String get apiFilter => 'Filtro de API';
+
+  @override
+  String get apiWhitelist => 'Lista blanca de API';
+
+  @override
+  String get apiBlacklist => 'Lista negra de API';
+
+  @override
+  String get apiWhitelistDescribe => 'Solo se registran las solicitudes de la lista blanca; anula la lista negra';
+
+  @override
+  String get apiBlacklistDescribe => 'Las solicitudes coincidentes se reenvían pero no se registran';
+
+  @override
+  String get urlOrPath => 'URL / Ruta';
+
+  @override
   String get appWhitelist => 'Lista blanca de apps';
 
   @override

@@ -26,4 +26,10 @@ class UrlPattern {
   static RegExp toHostRegExp(String pattern) {
     return RegExp(pattern.replaceAll("*", ".*"));
   }
+
+  /// Reverse of [toRegExpString] for display: restore the wildcard text
+  /// the user entered from a stored regex [source] (`.*` → `*`, `\?` → `?`).
+  static String toWildcard(String source) {
+    return source.replaceAll('.*', '*').replaceAll(r'\?', '?');
+  }
 }

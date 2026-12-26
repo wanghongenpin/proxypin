@@ -457,6 +457,24 @@ class AppLocalizationsId extends AppLocalizations {
   String get domainFilter => 'Filter domain';
 
   @override
+  String get apiFilter => 'Filter API';
+
+  @override
+  String get apiWhitelist => 'Daftar Putih API';
+
+  @override
+  String get apiBlacklist => 'Daftar Hitam API';
+
+  @override
+  String get apiWhitelistDescribe => 'Hanya permintaan dalam daftar putih yang dicatat; menimpa daftar hitam';
+
+  @override
+  String get apiBlacklistDescribe => 'Permintaan yang cocok tetap diteruskan tetapi tidak dicatat';
+
+  @override
+  String get urlOrPath => 'URL / Jalur';
+
+  @override
   String get appWhitelist => 'Daftar putih aplikasi';
 
   @override

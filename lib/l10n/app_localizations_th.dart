@@ -457,6 +457,24 @@ class AppLocalizationsTh extends AppLocalizations {
   String get domainFilter => 'ตัวกรองโดเมน';
 
   @override
+  String get apiFilter => 'ตัวกรอง API';
+
+  @override
+  String get apiWhitelist => 'บัญชีขาว API';
+
+  @override
+  String get apiBlacklist => 'บัญชีดำ API';
+
+  @override
+  String get apiWhitelistDescribe => 'บันทึกเฉพาะคำขอในบัญชีขาวเท่านั้น; จะแทนที่บัญชีดำ';
+
+  @override
+  String get apiBlacklistDescribe => 'คำขอที่ตรงกันจะถูกส่งต่อตามปกติแต่ไม่บันทึก';
+
+  @override
+  String get urlOrPath => 'URL / เส้นทาง';
+
+  @override
   String get appWhitelist => 'บัญชีขาวแอป';
 
   @override

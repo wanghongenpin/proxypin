@@ -20,6 +20,7 @@ import 'dart:io';
 
 import 'package:proxypin/network/channel/host_port.dart';
 import 'package:proxypin/network/util/file_read.dart';
+import 'package:proxypin/network/components/api_filter.dart';
 import 'package:proxypin/network/components/host_filter.dart';
 import 'package:proxypin/network/util/cert/emudhra.dart';
 import 'package:proxypin/network/util/logger.dart';
@@ -136,6 +137,8 @@ class Configuration {
     appBlacklist = config['appBlacklist'] == null ? null : List<String>.from(config['appBlacklist']);
     HostFilter.whitelist.load(config['whitelist']);
     HostFilter.blacklist.load(config['blacklist']);
+    ApiFilter.whitelist.load(config['apiWhitelist']);
+    ApiFilter.blacklist.load(config['apiBlacklist']);
   }
 
   /// 配置文件
@@ -189,6 +192,8 @@ class Configuration {
       'emudhraChain': emudhraChain,
       'whitelist': HostFilter.whitelist.toJson(),
       'blacklist': HostFilter.blacklist.toJson(),
+      'apiWhitelist': ApiFilter.whitelist.toJson(),
+      'apiBlacklist': ApiFilter.blacklist.toJson(),
     };
   }
 }
