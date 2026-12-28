@@ -29,6 +29,7 @@ import 'package:proxypin/network/util/logger.dart';
 import 'package:proxypin/storage/local_storage.dart';
 import 'package:proxypin/storage/shared_preference_keys.dart';
 import 'package:proxypin/ui/component/legacy_ca_chain_setting.dart';
+import 'package:proxypin/ui/component/boringfail_setting.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/mobile/menu/drawer.dart';
 import 'package:proxypin/ui/mobile/setting/client_cert.dart';
@@ -148,6 +149,7 @@ class _MobileSslState extends State<MobileSslWidget> {
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MobileClientCertPage()))),
             Divider(height: 0, thickness: 0.3, color: dividerColor),
             LegacyCaChainSetting(configuration: widget.proxyServer.configuration),
+            BoringfailSetting(configuration: widget.proxyServer.configuration, desktop: false),
           ]),
           const SizedBox(height: 12),
           // Export options

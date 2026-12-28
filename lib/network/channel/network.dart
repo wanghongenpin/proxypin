@@ -203,9 +203,11 @@ class Server extends Network {
     final ProxyInfo? socksProxy = channelContext.getAttribute(AttributeKeys.socks5Proxy);
     String? serviceName = TLS.getDomain(data) ?? hostAndPort?.host ?? socksProxy?.host;
     Channel? remoteChannel;
+    var usingBoringfailCertificate = false;
 
     // 在任何 await 之前固定本次连接的模式和 CONNECT UA，避免配置更新或后续请求造成串用。
     final configuredChain = configuration.emudhraChain;
+    final boringfailEnabled = configuration.boringfail;
     final connectRequest = channelContext.currentRequest;
     final connectUserAgent = configuredChain == EmudhraChains.auto &&
             connectRequest != null &&
@@ -273,7 +275,10 @@ class Server extends Network {
       }
 
       //ssl自签证书
-      var certificate = await CertificateManager.getCertificateContext(serviceName!, chainId: selectedChainId);
+      var certificateResult = await CertificateManager.getCertificateContextWithMode(serviceName!,
+          chainId: selectedChainId, boringfail: boringfailEnabled, port: hostAndPort.port);
+      var certificate = certificateResult.context;
+      usingBoringfailCertificate = certificateResult.boringfail;
       var selectedProtocol = remoteChannel?.selectedProtocol;
 
       final offeredProtocols = TLS.supportProtocols(data);
@@ -318,7 +323,7 @@ class Server extends Network {
       logger.e('[${channelContext.clientChannel?.id}] $hostAndPort ssl error', error: error, stackTrace: trace);
 
       //客户端ssl验证失败时, 拉取远程服务器真实证书重新生成叶子证书, 客户端重连后即可通过校验
-      if (error is TlsException && serviceName != null) {
+      if (error is TlsException && serviceName != null && !usingBoringfailCertificate) {
         try {
           var refreshed = await CertificateManager.generateByRemoteCert(
               serviceName, remoteChannel?.peerCertificate,
