@@ -18,7 +18,7 @@ import 'dart:async';
 import 'dart:core';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pointycastle/export.dart';
 import 'package:proxypin/network/util/cert/pkcs12.dart';
@@ -61,8 +61,14 @@ class CertificateManager {
   /// 正在生成中的 CVE-2026-114015 证书上下文，按 host+端口合并并发请求。
   static final Map<String, Future<SecurityContext?>> _boringfailInFlight = {};
 
+  /// 清理缓存时递增，防止旧的异步拉取结果写回新一代缓存。
+  static int _boringfailGeneration = 0;
+
   /// CVE-2026-114015 畸形叶子证书使用的进程级私钥(独立于普通 CA)。
   static AsymmetricKeyPair? _boringfailKeyPair;
+
+  @visibleForTesting
+  static Future<String> Function(String host, int port)? debugBoringfailChainLoader;
 
   /// 服务端密钥
   static AsymmetricKeyPair _serverKeyPair = CryptoUtils.generateRSAKeyPair();
@@ -93,13 +99,14 @@ class CertificateManager {
 
   /// 不同签名链的叶子和私钥上下文必须分开缓存，不能跨连接复用。
   static String _cacheKey(String host, String? chainId, {bool boringfail = false, int port = 443}) =>
-      boringfail ? 'boringfail:$port::$host' : '${chainId ?? 'normal'}::$host';
+      boringfail ? 'boringfail:$port::${BoringfailCert.normalizeHost(host)}' : '${chainId ?? 'normal'}::$host';
 
   /// 清除缓存
   static void cleanCache() {
     _certificateMap.clear();
     _remoteCertMap.clear();
     _remoteCertApplied.clear();
+    _boringfailGeneration++;
     _boringfailFailed.clear();
     _boringfailInFlight.clear();
   }
@@ -111,12 +118,22 @@ class CertificateManager {
     bool boringfail = false,
     int port = 443,
   }) async {
+    return (await getCertificateContextWithMode(host, chainId: chainId, boringfail: boringfail, port: port)).context;
+  }
+
+  /// 同时返回本次上下文是否真的使用了畸形叶子证书，供握手失败处理区分回退场景。
+  static Future<({SecurityContext context, bool boringfail})> getCertificateContextWithMode(
+    String host, {
+    String? chainId,
+    bool boringfail = false,
+    int port = 443,
+  }) async {
     var normalizedHost = boringfail ? BoringfailCert.normalizeHost(host) : host;
     var legacy = boringfail ? null : EmudhraChains.byId(chainId);
     var cacheKey = _cacheKey(normalizedHost, legacy?.id, boringfail: boringfail, port: port);
     SecurityContext? securityContext = _certificateMap[cacheKey];
     if (securityContext != null) {
-      return securityContext;
+      return (context: securityContext, boringfail: boringfail);
     }
 
     if (_state != StartState.initialized) {
@@ -126,16 +143,19 @@ class CertificateManager {
     if (boringfail) {
       var malformed = await _getBoringfailContext(normalizedHost, port, cacheKey);
       if (malformed != null) {
-        return malformed;
+        return (context: malformed, boringfail: true);
       }
       // 拉取或构建失败时回退普通 ProxyPin CA，与 mitmproxy 的行为保持一致。
       var normalContext = _certificateMap[_cacheKey(normalizedHost, null)];
       if (normalContext != null) {
-        return normalContext;
+        return (context: normalContext, boringfail: false);
       }
     }
 
-    return _createSecurityContext(normalizedHost, legacy: legacy, remoteCert: _remoteCertMap[normalizedHost]);
+    return (
+      context: _createSecurityContext(normalizedHost, legacy: legacy, remoteCert: _remoteCertMap[normalizedHost]),
+      boringfail: false,
+    );
   }
 
   /// 获取或构建 CVE-2026-114015 的 TLS 上下文；失败返回 null 并负缓存该 host+端口。
@@ -147,22 +167,31 @@ class CertificateManager {
     if (inFlight != null) {
       return inFlight;
     }
-    var future = _loadBoringfailContext(host, port, cacheKey);
+    var generation = _boringfailGeneration;
+    var future = _loadBoringfailContext(host, port, cacheKey, generation);
     _boringfailInFlight[cacheKey] = future;
     return future;
   }
 
-  static Future<SecurityContext?> _loadBoringfailContext(String host, int port, String cacheKey) async {
+  static Future<SecurityContext?> _loadBoringfailContext(
+      String host, int port, String cacheKey, int generation) async {
     try {
       var context = await _createBoringfailContext(host, port);
-      _certificateMap[cacheKey] = context;
+      if (generation == _boringfailGeneration) {
+        _certificateMap[cacheKey] = context;
+      }
       return context;
     } catch (e, t) {
       logger.w('CVE-2026-114015 setup failed for $host: $e', error: e, stackTrace: t);
-      _boringfailFailed.add(cacheKey);
+      if (generation == _boringfailGeneration) {
+        _boringfailFailed.add(cacheKey);
+      }
       return null;
     } finally {
-      _boringfailInFlight.remove(cacheKey);
+      // 清理缓存会递增 generation，旧任务不能删除新一代的同 key Future。
+      if (generation == _boringfailGeneration) {
+        _boringfailInFlight.remove(cacheKey);
+      }
     }
   }
 
@@ -179,7 +208,9 @@ class CertificateManager {
       publicKey: publicKey,
       privateKey: privateKey,
     );
-    var genuineChainPem = await BoringfailCert.fetchGenuineChainPem(host, port: port);
+    var chainLoader = debugBoringfailChainLoader ??
+        (String host, int port) => BoringfailCert.fetchGenuineChainPem(host, port: port);
+    var genuineChainPem = await chainLoader(host, port);
     var chainPem = '$leafPem\n$genuineChainPem';
     var privateKeyPem = CryptoUtils.encodeRSAPrivateKeyToPemPkcs1(privateKey);
 

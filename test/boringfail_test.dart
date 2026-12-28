@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -64,6 +65,117 @@ List<_Tlv> _children(Uint8List data, int start, int end) {
       der[extensions.single.contentStart] == 0x30 &&
       der[extensions.single.contentStart + 1] == 0x00;
   return (serialLength: serialLength, hasOnlyEmptyExtensions: emptyExtensions);
+}
+
+/// 发送 CONNECT 后读取 200，再用最小 TLS ClientHello 读取服务端证书链。
+Future<List<Uint8List>> _fetchProxiedCertificates(int proxyPort, String host, int port) async {
+  var socket = await Socket.connect(InternetAddress.loopbackIPv4, proxyPort);
+  var connectResponse = Completer<void>();
+  var certificateResponse = Completer<List<Uint8List>>();
+  var buffer = <int>[];
+  var connected = false;
+
+  void fail(Object error, [StackTrace? stackTrace]) {
+    if (!connectResponse.isCompleted) connectResponse.completeError(error, stackTrace);
+    if (!certificateResponse.isCompleted) certificateResponse.completeError(error, stackTrace);
+  }
+
+  late StreamSubscription<List<int>> subscription;
+  subscription = socket.listen(
+    (data) {
+      try {
+        buffer.addAll(data);
+        if (!connected) {
+          var headerEnd = _indexOfBytes(buffer, ascii.encode('\r\n\r\n'));
+          if (headerEnd < 0) return;
+          var status = ascii.decode(buffer.sublist(0, headerEnd));
+          if (!status.contains(' 200 ')) {
+            throw StateError('CONNECT failed: $status');
+          }
+          buffer.removeRange(0, headerEnd + 4);
+          connected = true;
+          connectResponse.complete();
+        }
+
+        var certificates = _readCertificateMessage(buffer);
+        if (certificates != null && !certificateResponse.isCompleted) {
+          certificateResponse.complete(certificates);
+        }
+      } catch (e, t) {
+        fail(e, t);
+      }
+    },
+    onError: fail,
+    onDone: () => fail(const SocketException('proxy closed before TLS certificate')),
+    cancelOnError: true,
+  );
+
+  try {
+    socket.write('CONNECT $host:$port HTTP/1.1\r\nHost: $host:$port\r\n\r\n');
+    await socket.flush();
+    await connectResponse.future.timeout(const Duration(seconds: 5));
+
+    socket.add(BoringfailCert.buildClientHello(host, includeSni: false));
+    await socket.flush();
+    return await certificateResponse.future.timeout(const Duration(seconds: 15));
+  } finally {
+    await subscription.cancel();
+    socket.destroy();
+  }
+}
+
+int _indexOfBytes(List<int> data, List<int> pattern) {
+  for (var i = 0; i <= data.length - pattern.length; i++) {
+    var matches = true;
+    for (var j = 0; j < pattern.length; j++) {
+      if (data[i + j] != pattern[j]) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) return i;
+  }
+  return -1;
+}
+
+/// 从 TLS 记录中查找明文 Certificate(11) 消息；数据不足时返回 null。
+List<Uint8List>? _readCertificateMessage(List<int> bytes) {
+  var offset = 0;
+  var handshake = <int>[];
+  while (offset + 5 <= bytes.length) {
+    if (bytes[offset] != 0x16) {
+      throw const FormatException('expected a TLS handshake record');
+    }
+    var recordLength = (bytes[offset + 3] << 8) | bytes[offset + 4];
+    if (bytes.length < offset + 5 + recordLength) break;
+    if (bytes[offset] == 0x16) {
+      handshake.addAll(bytes.sublist(offset + 5, offset + 5 + recordLength));
+    }
+    offset += 5 + recordLength;
+  }
+
+  var pos = 0;
+  while (pos + 4 <= handshake.length) {
+    var type = handshake[pos];
+    var length = (handshake[pos + 1] << 16) | (handshake[pos + 2] << 8) | handshake[pos + 3];
+    if (pos + 4 + length > handshake.length) return null;
+    if (type == 11) {
+      var body = handshake.sublist(pos + 4, pos + 4 + length);
+      var listLength = (body[0] << 16) | (body[1] << 8) | body[2];
+      var certPos = 3;
+      var end = 3 + listLength;
+      var certs = <Uint8List>[];
+      while (certPos < end) {
+        var certLength = (body[certPos] << 16) | (body[certPos + 1] << 8) | body[certPos + 2];
+        certPos += 3;
+        certs.add(Uint8List.fromList(body.sublist(certPos, certPos + certLength)));
+        certPos += certLength;
+      }
+      return certs;
+    }
+    pos += 4 + length;
+  }
+  return null;
 }
 
 void main() {
@@ -218,25 +330,101 @@ void main() {
       ),
     );
 
-    X509Certificate? seen;
-    var client = HttpOverrides.runWithHttpOverrides(() => HttpClient(), _RealHttpOverrides());
-    client.findProxy = (uri) => 'PROXY 127.0.0.1:$proxyPort';
-    client.badCertificateCallback = (cert, host, port) {
-      seen = cert;
-      return true;
-    };
-    addTearDown(() => client.close(force: true));
+    var certificates = await _fetchProxiedCertificates(proxyPort, '127.0.0.1', origin.port);
+    expect(
+      certificates.length,
+      greaterThanOrEqualTo(2),
+      reason: 'malformed leaf must be followed by the genuine upstream chain',
+    );
 
-    var request = await client.getUrl(Uri.parse('https://127.0.0.1:${origin.port}/'));
-    var response = await request.close().timeout(const Duration(seconds: 10));
-    var body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 5));
-    expect(body, contains('ok'));
-    expect(seen, isNotNull);
-
-    var info = _inspectLeaf(seen!.pem);
+    var leafPem = BoringfailCert.derToPem(certificates.first);
+    var info = _inspectLeaf(leafPem);
     expect(info.serialLength, BoringfailCert.malformedSerialLength);
     expect(info.hasOnlyEmptyExtensions, isTrue);
+    expect(certificates[1], CryptoUtils.getBytesFromPEMString(File(originCert).readAsStringSync()));
+
+    // 拉取失败时回退普通 CA，网络层据此保留原有的远程证书重签逻辑。
+    var closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    var closedPort = closed.port;
+    await closed.close();
+    var fallback = await CertificateManager.getCertificateContextWithMode(
+      '127.0.0.1',
+      boringfail: true,
+      port: closedPort,
+    );
+    expect(fallback.boringfail, isFalse);
+    expect(CertificateManager.get('127.0.0.1'), same(fallback.context));
+
+    var cached = await CertificateManager.getCertificateContextWithMode(
+      '127.0.0.1',
+      boringfail: true,
+      port: origin.port,
+    );
+    expect(cached.boringfail, isTrue);
+    expect(cached.context, same(CertificateManager.get('127.0.0.1', boringfail: true, port: origin.port)));
+    expect(CertificateManager.get('127.0.0.1', boringfail: true, port: closedPort), isNull);
+  });
+
+  test('cleanCache prevents stale in-flight boringfail results from being cached', () async {
+    final previousHome = FileRead.userHome;
+    final work = await Directory.systemTemp.createTemp('proxypin-boringfail-race-');
+    FileRead.userHome = work.path;
+    const pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      pathProviderChannel,
+      (call) async => work.path,
+    );
+    CertificateManager.cleanCache();
+
+    var oldChain = Completer<String>();
+    CertificateManager.debugBoringfailChainLoader = (host, port) => oldChain.future;
+    addTearDown(() async {
+      CertificateManager.debugBoringfailChainLoader = null;
+      CertificateManager.cleanCache();
+      FileRead.userHome = previousHome;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        pathProviderChannel,
+        null,
+      );
+      await work.delete(recursive: true);
+    });
+
+    var oldRequest = CertificateManager.getCertificateContextWithMode(
+      'race.example',
+      boringfail: true,
+      port: 8443,
+    );
+    await Future<void>.delayed(Duration.zero);
+    CertificateManager.cleanCache();
+
+    var newChain = Completer<String>();
+    CertificateManager.debugBoringfailChainLoader = (host, port) => newChain.future;
+    var newRequest = CertificateManager.getCertificateContextWithMode(
+      'race.example',
+      boringfail: true,
+      port: 8443,
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    oldChain.complete(File(originCert).readAsStringSync());
+    var oldResult = await oldRequest;
+    expect(oldResult.boringfail, isTrue);
+    expect(CertificateManager.get('race.example', boringfail: true, port: 8443), isNull,
+        reason: 'old generation must not repopulate the cleared cache');
+
+    newChain.complete(File(originCert).readAsStringSync());
+    var newResult = await newRequest;
+    expect(newResult.boringfail, isTrue);
+    expect(CertificateManager.get('race.example', boringfail: true, port: 8443), same(newResult.context));
+
+    // 旧任务结束时也不能删掉新任务登记的 Future；合并请求应拿到同一个结果。
+    CertificateManager.cleanCache();
+    var sharedChain = Completer<String>();
+    CertificateManager.debugBoringfailChainLoader = (host, port) => sharedChain.future;
+    var first = CertificateManager.getCertificateContextWithMode('merge.example', boringfail: true, port: 443);
+    var second = CertificateManager.getCertificateContextWithMode('merge.example', boringfail: true, port: 443);
+    sharedChain.complete(File(originCert).readAsStringSync());
+    var results = await Future.wait([first, second]);
+    expect(results[0].context, same(results[1].context));
   });
 }
-
-class _RealHttpOverrides extends HttpOverrides {}
