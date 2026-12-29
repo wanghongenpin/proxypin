@@ -17,6 +17,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:proxypin/network/channel/channel_context.dart';
 import 'package:proxypin/network/channel/host_port.dart';
@@ -55,6 +56,10 @@ class Channel {
   final int _id;
   final ChannelDispatcher dispatcher = ChannelDispatcher();
   Socket _socket;
+  StreamSubscription<Uint8List>? _readSubscription;
+
+  // CONNECT 后首个 TLS 记录可能分多个 TCP 读事件到达，收齐前暂存在这里。
+  BytesBuilder? tlsHandshakeBuffer;
 
   //是否打开
   bool isOpen = true;
@@ -77,6 +82,12 @@ class Channel {
   String get id => _id.toRadixString(36);
 
   Socket get socket => _socket;
+
+  set readSubscription(StreamSubscription<Uint8List> subscription) => _readSubscription = subscription;
+
+  void pauseRead() => _readSubscription?.pause();
+
+  void resumeRead() => _readSubscription?.resume();
 
   void serverSecureSocket(SecureSocket secureSocket, ChannelContext channelContext) {
     _socket = secureSocket;

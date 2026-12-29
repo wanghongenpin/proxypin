@@ -53,7 +53,7 @@ abstract class Network {
     _channelInitializer.call(channel);
     channel.dispatcher.channelActive(channelContext, channel);
 
-    channel.socket.listen((data) => onEvent(data, channelContext, channel),
+    channel.readSubscription = channel.socket.listen((data) => onEvent(data, channelContext, channel),
         onError: (error, StackTrace trace) =>
             channel.dispatcher.exceptionCaught(channelContext, channel, error, trace: trace),
         onDone: () => channel.dispatcher.channelInactive(channelContext, channel));
@@ -182,8 +182,31 @@ class Server extends Network {
       return;
     }
 
+    final isTlsPrefix = data.isNotEmpty &&
+        data[0] == 0x16 &&
+        (data.length < 2 || data[1] == 0x03) &&
+        (data.length < 3 || data[2] <= 0x03);
+
     //ssl握手
-    if (hostAndPort?.isSsl() == true || TLS.isTLSClientHello(data)) {
+    if (hostAndPort?.isSsl() == true ||
+        TLS.isTLSClientHello(data) ||
+        channel.tlsHandshakeBuffer != null ||
+        isTlsPrefix) {
+      final buffer = channel.tlsHandshakeBuffer ??= BytesBuilder();
+      buffer.add(data);
+
+      // ClientHello 可能因 MTU/MSS 拆成多个 TCP 读事件。首条 TLS 记录未到齐时
+      // 不能升级，也不能把半截数据交给 HTTP 解码器，等待后续分片即可。
+      final bufferedLength = buffer.length;
+      if (bufferedLength < 5) return;
+      final header = buffer.toBytes();
+      if (header[0] == 0x16) {
+        final recordLength = 5 + ((header[3] << 8) | header[4]);
+        if (bufferedLength < recordLength) return;
+      }
+
+      data = buffer.takeBytes();
+      channel.tlsHandshakeBuffer = null;
       ssl(channelContext, channel, data);
       return;
     }
@@ -199,6 +222,9 @@ class Server extends Network {
 
   /// ssl握手
   void ssl(ChannelContext channelContext, Channel channel, Uint8List data) async {
+    // 等待上游 TLS 和证书期间，明文订阅不能继续把后续分片送入 ssl()。
+    // SecureSocket.secureServer 会接管该订阅；仅不解密转发时需要恢复。
+    channel.pauseRead();
     var hostAndPort = channelContext.host;
     final ProxyInfo? socksProxy = channelContext.getAttribute(AttributeKeys.socks5Proxy);
     String? serviceName = TLS.getDomain(data) ?? hostAndPort?.host ?? socksProxy?.host;
@@ -261,6 +287,7 @@ class Server extends Network {
             remoteChannel ?? await channelContext.connectServerChannel(connectTarget, RelayHandler(channel));
         relay(channel, remoteChannel);
         channel.dispatcher.channelRead(channelContext, channel, data);
+        channel.resumeRead();
         return;
       }
 
