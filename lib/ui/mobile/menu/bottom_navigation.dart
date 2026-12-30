@@ -435,6 +435,22 @@ class _SettingPageState extends State<SettingPage> {
             menuDivider(context),
             ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                leading: glyphTile(context, 'LO', AppColors.systemProxy),
+                title: Text(localizations.localOnly, style: titleStyle),
+                trailing: SwitchWidget(
+                    value: configuration.bindLocalOnly,
+                    scale: 0.8,
+                    onChanged: (value) async {
+                      try {
+                        await updateBindLocalOnly(proxyServer, value);
+                      } catch (error) {
+                        if (!context.mounted) return;
+                        showBindLocalOnlyError(context, error);
+                      }
+                    })),
+            menuDivider(context),
+            ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
                 leading: glyphTile(context, 'H2', AppColors.http2),
                 title: Text(localizations.enabledHTTP2, style: titleStyle),
                 trailing: SwitchWidget(

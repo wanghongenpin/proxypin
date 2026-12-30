@@ -69,6 +69,8 @@
   "enable": "เปิดใช้งาน",
   "enableSelect": "เปิดโหมดเลือก",
   "enabledHTTP2": "เปิดใช้ HTTP/2",
+  "localOnly": "Local-only connections",
+  "localOnlyTip": "When disabled, the proxy listens only on 127.0.0.1 and other devices cannot connect.",
   "enabledHttps": "เปิดพร็อกซี HTTPS",
   "enableScript": "เปิดสคริปต์",
   "enterMatchData": "กรอกข้อมูลที่ต้องการจับคู่",

@@ -79,6 +79,12 @@ class AppLocalizationsId extends AppLocalizations {
   String get enabledHTTP2 => 'Aktifkan HTTP/2';
 
   @override
+  String get localOnly => 'Local-only connections';
+
+  @override
+  String get localOnlyTip => 'When disabled, the proxy listens only on 127.0.0.1 and other devices cannot connect.';
+
+  @override
   String get serverNotStart => 'Server proxy belum dimulai';
 
   @override

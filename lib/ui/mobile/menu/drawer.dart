@@ -282,6 +282,20 @@ class _SettingPage extends StatelessWidget {
                         })),
                 Divider(height: 0, thickness: 0.3, color: Theme.of(context).dividerColor.withValues(alpha: 0.22)),
                 ListTile(
+                    title: Text(localizations.localOnly),
+                    trailing: SwitchWidget(
+                        value: configuration.bindLocalOnly,
+                        scale: 0.8,
+                        onChanged: (value) async {
+                          try {
+                            await updateBindLocalOnly(proxyServer, value);
+                          } catch (error) {
+                            if (!context.mounted) return;
+                            showBindLocalOnlyError(context, error);
+                          }
+                        })),
+                Divider(height: 0, thickness: 0.3, color: Theme.of(context).dividerColor.withValues(alpha: 0.22)),
+                ListTile(
                     title: Text(localizations.enabledHTTP2),
                     trailing: SwitchWidget(
                         value: configuration.enabledHttp2,

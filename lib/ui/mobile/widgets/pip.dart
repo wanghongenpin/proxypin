@@ -13,15 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/native/pip.dart';
 import 'package:proxypin/network/bin/server.dart';
 import 'package:proxypin/network/http/http.dart';
+import 'package:proxypin/ui/component/proxy_port_setting.dart';
 import 'package:proxypin/ui/configuration.dart';
-import 'package:proxypin/utils/ip.dart';
 import 'package:proxypin/utils/lang.dart';
 import 'package:proxypin/utils/listenable_list.dart';
 
@@ -149,7 +147,7 @@ class _PictureInPictureState extends State<PictureInPictureIcon> {
                 }
 
                 PictureInPicture.enterPictureInPictureMode(
-                    Platform.isAndroid ? await localIp() : "127.0.0.1", widget.proxyServer.port,
+                    await localProxyHost(configuration), widget.proxyServer.port,
                     appList: appList, disallowApps: disallowApps, setSystemProxy: configuration.enableSystemProxy);
               },
               icon: const Icon(Icons.picture_in_picture_alt))),

@@ -79,6 +79,12 @@ class AppLocalizationsPt extends AppLocalizations {
   String get enabledHTTP2 => 'Enable HTTP2';
 
   @override
+  String get localOnly => 'Local-only connections';
+
+  @override
+  String get localOnlyTip => 'When disabled, the proxy listens only on 127.0.0.1 and other devices cannot connect.';
+
+  @override
   String get serverNotStart => 'Proxy server not started';
 
   @override
@@ -1631,6 +1637,12 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get enabledHTTP2 => 'Habilitar HTTP/2';
+
+  @override
+  String get localOnly => 'Local-only connections';
+
+  @override
+  String get localOnlyTip => 'When disabled, the proxy listens only on 127.0.0.1 and other devices cannot connect.';
 
   @override
   String get serverNotStart => 'Servidor proxy não iniciado';

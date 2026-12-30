@@ -69,6 +69,8 @@
   "enable": "Bật",
   "enableSelect": "Bật chọn",
   "enabledHTTP2": "Bật HTTP/2",
+  "localOnly": "Local-only connections",
+  "localOnlyTip": "When disabled, the proxy listens only on 127.0.0.1 and other devices cannot connect.",
   "enabledHttps": "Bật proxy HTTPS",
   "enableScript": "Bật Script",
   "enterMatchData": "Nhập dữ liệu cần khớp",

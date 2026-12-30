@@ -465,6 +465,8 @@ class ProxyVpnService : VpnService(), ProtectSocket {
     /** 返回本机代理地址是否实际更新；远程代理地址不随网络变化。 */
     private fun updateLocalProxyAddress(network: Network): Boolean {
         if (!localProxy) return false
+        // 仅本机模式固定连接回环地址，不能在切网后替换成新的局域网 IP。
+        if (vpnConfig?.proxyHost?.let { InetAddress.getByName(it).isLoopbackAddress } == true) return false
         val newIp = getNetworkIpv4(network)
         if (newIp == null) {
             Log.w("ProxyVpnService", "no IPv4 on new network, keep old proxyAddress")

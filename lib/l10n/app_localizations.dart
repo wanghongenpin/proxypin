@@ -244,6 +244,18 @@ abstract class AppLocalizations {
   /// **'Enable HTTP2'**
   String get enabledHTTP2;
 
+  /// No description provided for @localOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Local-only connections'**
+  String get localOnly;
+
+  /// No description provided for @localOnlyTip.
+  ///
+  /// In en, this message translates to:
+  /// **'When disabled, the proxy listens only on 127.0.0.1 and other devices cannot connect.'**
+  String get localOnlyTip;
+
   /// No description provided for @serverNotStart.
   ///
   /// In en, this message translates to:

@@ -43,6 +43,9 @@ class Configuration {
   //enabled socks5 proxy
   bool enableSocks5 = true;
 
+  //仅允许本机连接; 移动端默认开启, 桌面端保留局域网调试能力
+  bool bindLocalOnly = Platforms.isMobile();
+
   //外部代理
   ProxyInfo? externalProxy;
 
@@ -120,6 +123,7 @@ class Configuration {
     startup = config['startup'] ?? Platforms.isDesktop();
     enableSystemProxy = config['enableSystemProxy'] ?? (config['enableDesktop'] ?? true);
     enableSocks5 = config['enableSocks5'] ?? true;
+    bindLocalOnly = config['bindLocalOnly'] is bool ? config['bindLocalOnly'] : Platforms.isMobile();
     enabledHttp2 = config['enabledHttp2'] ?? false;
     boringfail = config['boringfail'] == true;
 
@@ -186,6 +190,7 @@ class Configuration {
       'startup': startup,
       'enableSystemProxy': enableSystemProxy,
       'enableSocks5': enableSocks5,
+      'bindLocalOnly': bindLocalOnly,
       'proxyPassDomains': proxyPassDomains,
       'externalProxy': externalProxy?.toJson(),
       'appWhitelist': appWhitelist,

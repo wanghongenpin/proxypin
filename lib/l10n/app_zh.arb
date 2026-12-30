@@ -22,6 +22,8 @@
   "setAs": "设置为",
   "systemProxy": "系统代理",
   "enabledHTTP2": "启用HTTP2",
+  "localOnly": "仅允许本机连接",
+  "localOnlyTip": "关闭后仅监听 127.0.0.1，其他设备无法连接代理",
   "serverNotStart": "未开启抓包",
   "download": "下载",
   "config": "配置",

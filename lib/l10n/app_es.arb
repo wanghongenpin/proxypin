@@ -69,6 +69,8 @@
   "enable": "Activar",
   "enableSelect": "Activar selección",
   "enabledHTTP2": "Habilitar HTTP/2",
+  "localOnly": "Local-only connections",
+  "localOnlyTip": "When disabled, the proxy listens only on 127.0.0.1 and other devices cannot connect.",
   "enabledHttps": "Habilitar proxy HTTPS",
   "enableScript": "Habilitar script",
   "enterMatchData": "Introduce los datos a coincidir",

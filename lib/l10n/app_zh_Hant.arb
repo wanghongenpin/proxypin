@@ -20,6 +20,8 @@
   "setAs": "設定為",
   "systemProxy": "系統代理",
   "enabledHTTP2": "啟用HTTP2",
+  "localOnly": "僅允許本機連線",
+  "localOnlyTip": "關閉後僅監聽 127.0.0.1，其他裝置無法連線代理",
   "serverNotStart": "未開啟抓包",
   "download": "下載",
   "config": "配置",

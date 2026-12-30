@@ -60,6 +60,26 @@ void main() {
     expect(server.isRunning, isFalse);
   });
 
+  test('restart applies local-only bind changes in both directions', () async {
+    final server = ProxyServer(Configuration.fromJson({
+      'port': 0,
+      'enableSystemProxy': false,
+      'bindLocalOnly': false,
+    }));
+    addTearDown(server.stop);
+
+    await server.start();
+    expect(server.server!.serverSocket.address, InternetAddress.anyIPv4);
+
+    server.configuration.bindLocalOnly = true;
+    await server.restart();
+    expect(server.server!.serverSocket.address, InternetAddress.loopbackIPv4);
+
+    server.configuration.bindLocalOnly = false;
+    await server.restart();
+    expect(server.server!.serverSocket.address, InternetAddress.anyIPv4);
+  });
+
   test('restart after a failed cleanup leaves proxy cleanup retriable on stop', () async {
     final proxy = _ThrowingCleanupProxy();
     final server = ProxyServer(Configuration.fromJson({'port': 0, 'enableSystemProxy': true}), systemProxy: proxy);

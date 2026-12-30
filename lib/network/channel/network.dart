@@ -88,7 +88,8 @@ class Server extends Network {
   Server(this.configuration, {this.listener});
 
   Future<ServerSocket> bind(int port) async {
-    serverSocket = await ServerSocket.bind(InternetAddress.anyIPv4, port);
+    final address = configuration.bindLocalOnly ? InternetAddress.loopbackIPv4 : InternetAddress.anyIPv4;
+    serverSocket = await ServerSocket.bind(address, port);
     serverSubscription = serverSocket.listen((socket) {
       var channel = Channel(socket);
       _connections.add(channel);

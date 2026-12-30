@@ -22,6 +22,8 @@
   "setAs": "Set as ",
   "systemProxy": "System Proxy",
   "enabledHTTP2": "Enable HTTP2",
+  "localOnly": "Local-only connections",
+  "localOnlyTip": "When disabled, the proxy listens only on 127.0.0.1 and other devices cannot connect.",
   "serverNotStart": "Proxy server not started",
   "download": "Download",
   "config": "Config",

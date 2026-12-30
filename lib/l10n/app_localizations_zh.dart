@@ -79,6 +79,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get enabledHTTP2 => '启用HTTP2';
 
   @override
+  String get localOnly => '仅允许本机连接';
+
+  @override
+  String get localOnlyTip => '关闭后仅监听 127.0.0.1，其他设备无法连接代理';
+
+  @override
   String get serverNotStart => '未开启抓包';
 
   @override
@@ -1613,6 +1619,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get enabledHTTP2 => '啟用HTTP2';
+
+  @override
+  String get localOnly => '僅允許本機連線';
+
+  @override
+  String get localOnlyTip => '關閉後僅監聽 127.0.0.1，其他裝置無法連線代理';
 
   @override
   String get serverNotStart => '未開啟抓包';

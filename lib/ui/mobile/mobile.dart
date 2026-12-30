@@ -36,6 +36,7 @@ import 'package:proxypin/mcp/mcp_service.dart';
 import 'package:proxypin/storage/histories.dart';
 import 'package:proxypin/ui/component/memory_cleanup.dart';
 import 'package:proxypin/ui/component/multi_select_controller.dart';
+import 'package:proxypin/ui/component/proxy_port_setting.dart';
 import 'package:proxypin/ui/component/svg_icon.dart';
 import 'package:proxypin/ui/component/utils.dart';
 import 'package:proxypin/ui/toolbox/toolbox.dart';
@@ -50,7 +51,6 @@ import 'package:proxypin/ui/mobile/request/list.dart';
 import 'package:proxypin/ui/mobile/request/search.dart';
 import 'package:proxypin/ui/mobile/widgets/pip.dart';
 import 'package:proxypin/ui/mobile/widgets/remote_device.dart';
-import 'package:proxypin/utils/ip.dart';
 import 'package:proxypin/utils/lang.dart';
 import 'package:proxypin/utils/listenable_list.dart';
 import 'package:proxypin/utils/navigator.dart';
@@ -330,7 +330,7 @@ class MobileHomeState extends State<MobileHomePage> implements EventListener, Li
       }
 
       return PictureInPicture.enterPictureInPictureMode(
-          Platform.isAndroid ? await localIp() : "127.0.0.1", proxyServer.port,
+          await localProxyHost(proxyServer.configuration), proxyServer.port,
           appList: appList, disallowApps: disallowApps, setSystemProxy: proxyServer.configuration.enableSystemProxy);
     }
     return false;
@@ -500,7 +500,7 @@ class RequestPageState extends State<RequestPage> {
               startup: proxyServer.configuration.startup,
               serverLaunch: false,
               onStart: () async {
-                String host = Platform.isAndroid ? await localIp(readCache: false) : "127.0.0.1";
+                String host = await localProxyHost(proxyServer.configuration, readCache: false);
                 int port = proxyServer.port;
                 if (Platform.isIOS) {
                   await proxyServer.retryBind();
