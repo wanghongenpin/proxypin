@@ -16,6 +16,8 @@ import android.net.NetworkRequest
 import android.net.ProxyInfo
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.annotation.RequiresApi
@@ -40,6 +42,16 @@ private data class VpnConfig(
 )
 
 /**
+ * 首次拿到上游时不重置连接；上游切换后需要重置。onLost 会先把 current 置空，
+ * 因此先 onLost 再 onAvailable（break-before-make）时 previousNetworkMatches 为 false，
+ * 同样会触发重置。同一上游的属性更新则不重置。
+ */
+internal fun shouldResetConnectionsAfterNetworkChange(
+    hadUnderlyingNetwork: Boolean,
+    previousNetworkMatches: Boolean
+): Boolean = hadUnderlyingNetwork && !previousNetworkMatches
+
+/**
  * VPN服务
  * @author wanghongen
  */
@@ -52,9 +64,13 @@ class ProxyVpnService : VpnService(), ProtectSocket {
 
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var networkCallbackThread: HandlerThread? = null
 
     @Volatile
     private var activeNetwork: Network? = null
+
+    /** 最近一个有效上游，用于区分首次回调与真正的切网/断网恢复。 */
+    private var lastNetwork: Network? = null
 
     /**
      * 代理是否在本机。启动时根据 proxyHost 是否为本机网卡地址判定。
@@ -341,10 +357,10 @@ class ProxyVpnService : VpnService(), ProtectSocket {
     }
 
     /**
-     * 监听默认网络变化（WiFi <-> 移动数据）。见 issue #864。
+     * 监听非 VPN 的最佳网络变化（WiFi <-> 移动数据）。见 issue #864、#1075。
      *
      * 网络切换后：
-     *  1. 调用 [setUnderlyingNetworks] 把 VPN 底层网络更新为当前网络（VPN 标准做法，避免 Android
+     *  1. 调用 [setUnderlyingNetworks] 把 VPN 底层网络更新为当前物理网络（VPN 标准做法，避免 Android
      *     把底层网络钉死在建立时的网络上；直连的 UDP / proxyPassDomains 绕过套接字仍走物理网络，需要它）。
      *  2. 本机代理模式下，把转发地址刷新为新网络的本地 IP（旧网络的本地 IP 已随网络失效）。
      *  3. 关闭旧连接，让切网瞬间残留的在途请求立即在新网络上重建。
@@ -360,25 +376,58 @@ class ProxyVpnService : VpnService(), ProtectSocket {
                 onNetworkStateChanged(this, network, propertiesOnly = false)
             }
 
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities
+            ) {
+                // 已采纳网络的能力抖动不重复扫描；先用回调自带能力廉价过滤，避免低版本默认回调刷屏。
+                if (network == activeNetwork) return
+                if (!networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) ||
+                    networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                ) {
+                    return
+                }
+                onNetworkStateChanged(this, network, propertiesOnly = false)
+            }
+
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
                 onNetworkStateChanged(this, network, propertiesOnly = true)
             }
-            // 不覆写 onLost：清空 activeNetwork 会在 break-before-make（先 onLost 再 onAvailable）
-            // 的回调顺序下把 previous 置 null，导致该次切网被误判为首次注册而跳过重置。
+
+            override fun onLost(network: Network) {
+                onNetworkLost(this, network)
+            }
         }
         networkCallback = callback
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val request = NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    .build()
+                val handlerThread = HandlerThread("vpn-network-callback").apply { start() }
+                networkCallbackThread = handlerThread
+                cm.registerBestMatchingNetworkCallback(
+                    request,
+                    callback,
+                    Handler(handlerThread.looper)
+                )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                // Android 12 以下没有 best-matching 回调；设置上游前仍会排除 VPN。
                 cm.registerDefaultNetworkCallback(callback)
             } else {
                 val request = NetworkRequest.Builder()
                     .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                     .build()
                 cm.registerNetworkCallback(request, callback)
             }
         } catch (e: Exception) {
             Log.w("ProxyVpnService", "registerNetworkCallback failed", e)
             networkCallback = null
+            networkCallbackThread?.quitSafely()
+            networkCallbackThread = null
         }
     }
 
@@ -392,12 +441,22 @@ class ProxyVpnService : VpnService(), ProtectSocket {
             if (callback !== networkCallback || !isRunning || vpnThread == null) return@synchronized
 
             val previous = activeNetwork
-            // 同一默认网络的地址/DNS/网关变化也要重查；旧网络的迟到属性事件则忽略。
+            // 同一上游的地址/DNS/网关变化也要重查；旧网络的迟到属性事件则忽略。
             if (propertiesOnly && previous != network) return@synchronized
+            if (!isNonVpnNetwork(network)) {
+                Log.w("ProxyVpnService", "Ignore non-physical upstream network $network")
+                return@synchronized
+            }
+
+            // 首次回调 lastNetwork 为 null 不重置；切网（含先 onLost 再 onAvailable）时 previous 不匹配。
+            val networkChanged = shouldResetConnectionsAfterNetworkChange(
+                hadUnderlyingNetwork = lastNetwork != null,
+                previousNetworkMatches = previous == network
+            )
             activeNetwork = network
+            lastNetwork = network
             updateUnderlyingNetwork(network)
 
-            val networkChanged = previous != null && previous != network
             val currentAddress = currentVirtualHost
             val config = vpnConfig ?: return@synchronized
             val snapshot = collectPhysicalIpv4Snapshot(config.proxyHost)
@@ -420,13 +479,28 @@ class ProxyVpnService : VpnService(), ProtectSocket {
             }
 
             if (networkChanged) {
-                Log.i("ProxyVpnService", "default network changed, reset connections (issue #864)")
+                Log.i("ProxyVpnService", "underlying network changed, reset connections (issue #864)")
                 updateLocalProxyAddress(network)
                 // 关闭旧连接，使其在新网络/新转发地址上重建。
                 ConnectionManager.instance.closeAll()
             } else if (propertiesOnly && updateLocalProxyAddress(network)) {
                 ConnectionManager.instance.closeAll()
             }
+        }
+    }
+
+    private fun onNetworkLost(
+        callback: ConnectivityManager.NetworkCallback,
+        network: Network
+    ) {
+        synchronized(lifecycleLock) {
+            if (callback !== networkCallback || !isRunning || vpnThread == null) return@synchronized
+            // 新上游已就位后，旧网络迟到的 onLost 不能清掉当前上游。
+            if (network != activeNetwork) return@synchronized
+
+            activeNetwork = null
+            // null：清除已失效的显式上游，交由系统选择默认网络；空数组会表示完全无网络。
+            updateUnderlyingNetwork(null)
         }
     }
 
@@ -452,10 +526,22 @@ class ProxyVpnService : VpnService(), ProtectSocket {
         return true
     }
 
-    private fun updateUnderlyingNetwork(network: Network) {
+    private fun isNonVpnNetwork(network: Network): Boolean {
+        val capabilities = try {
+            connectivityManager?.getNetworkCapabilities(network)
+        } catch (e: Exception) {
+            Log.w("ProxyVpnService", "getNetworkCapabilities failed for $network", e)
+            null
+        } ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+            !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    }
+
+    private fun updateUnderlyingNetwork(network: Network?) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
             try {
-                setUnderlyingNetworks(arrayOf(network))
+                setUnderlyingNetworks(network?.let { arrayOf(it) })
             } catch (e: Exception) {
                 Log.w("ProxyVpnService", "setUnderlyingNetworks failed", e)
             }
@@ -575,7 +661,10 @@ class ProxyVpnService : VpnService(), ProtectSocket {
             Log.w("ProxyVpnService", "unregisterNetworkCallback failed", e)
         }
         networkCallback = null
+        networkCallbackThread?.quitSafely()
+        networkCallbackThread = null
         activeNetwork = null
+        lastNetwork = null
     }
 
     private fun showServiceNotification() {
