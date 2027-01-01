@@ -1600,6 +1600,9 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get preference => 'Preferências';
 
   @override
+  String get preferenceShort => 'Preferências';
+
+  @override
   String get feedback => 'Feedback';
 
   @override
@@ -1654,6 +1657,9 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get config => 'Configuração';
 
   @override
+  String get version => 'Versão';
+
+  @override
   String get start => 'Iniciar';
 
   @override
@@ -1679,6 +1685,9 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get remoteDeviceList => 'Lista de dispositivos remotos';
+
+  @override
+  String get unknownApplication => 'App desconhecido';
 
   @override
   String get myQRCode => 'Meu QR';
@@ -1714,6 +1723,23 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get minimizeToTrayTitle => 'Minimizar para a bandeja ao fechar';
 
   @override
+  String get minimizeToTraySubtitle =>
+      'Ao fechar a janela, o ProxyPin continua em execução, oculto na bandeja do sistema.';
+
+  @override
+  String get trayClosePromptContent =>
+      'Ao fechar a janela, o ProxyPin continua em execução na bandeja do sistema. Deseja minimizá-lo agora?';
+
+  @override
+  String get trayCloseExitAnyway => 'Sair mesmo assim';
+
+  @override
+  String get trayCloseMinimizeToTray => 'Minimizar para a bandeja';
+
+  @override
+  String get copied => 'Copiado para a área de transferência';
+
+  @override
   String get execute => 'Executar';
 
   @override
@@ -1724,6 +1750,18 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get save => 'Salvar';
+
+  @override
+  String get confirm => 'Confirmar';
+
+  @override
+  String get confirmTitle => 'Confirmar operação';
+
+  @override
+  String get confirmContent => 'Tem certeza de que deseja realizar esta operação?';
+
+  @override
+  String get addSuccess => 'Adicionado com sucesso';
 
   @override
   String get saveSuccess => 'Salvo com sucesso';
@@ -1753,16 +1791,31 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get deleteSuccess => 'Excluído com sucesso';
 
   @override
+  String get send => 'Enviar';
+
+  @override
   String get fail => 'falha';
+
+  @override
+  String get success => 'sucesso';
 
   @override
   String get emptyData => 'Sem dados';
 
   @override
+  String get requestSuccess => 'Requisição bem-sucedida';
+
+  @override
   String get add => 'Adicionar';
 
   @override
+  String get all => 'Todos';
+
+  @override
   String get modify => 'Modificar';
+
+  @override
+  String get responseType => 'Tipo de resposta';
 
   @override
   String get request => 'Requisição';
@@ -1772,6 +1825,9 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get statusCode => 'Código de status';
+
+  @override
+  String get duration => 'Duração';
 
   @override
   String get done => 'Concluído';
@@ -1798,6 +1854,24 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get requestMethod => 'Método de requisição';
 
   @override
+  String get protocol => 'Protocolo';
+
+  @override
+  String get size => 'Tamanho';
+
+  @override
+  String get remoteAddress => 'Endereço remoto';
+
+  @override
+  String get requestTime => 'Hora da requisição';
+
+  @override
+  String get app => 'App';
+
+  @override
+  String get requestUrl => 'URL da requisição';
+
+  @override
   String get param => 'Parâmetro';
 
   @override
@@ -1808,6 +1882,9 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get redirect => 'Redirecionar';
+
+  @override
+  String get cannotBeEmpty => 'Não pode ficar vazio';
 
   @override
   String get requestRewriteList => 'Lista de reescrita';
@@ -1834,6 +1911,9 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get moveDown => 'Mover para baixo';
 
   @override
+  String get dragSort => 'Arraste para ordenar';
+
+  @override
   String get disabled => 'Desativado';
 
   @override
@@ -1846,6 +1926,12 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get pleaseEnter => 'Por favor insira';
+
+  @override
+  String get click => 'Clique em';
+
+  @override
+  String get loadRemoteScript => 'para carregar o script remoto';
 
   @override
   String get replace => 'Substituir';
@@ -1887,6 +1973,12 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get serverUrl => 'URL do servidor';
 
   @override
+  String get compression => 'Compressão';
+
+  @override
+  String get compressionNone => 'Nenhuma';
+
+  @override
   String get newFolder => 'Nova pasta';
 
   @override
@@ -1899,10 +1991,28 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get deleteSelect => 'Excluir seleção';
 
   @override
+  String get testData => 'Dados de teste';
+
+  @override
   String get noChangesDetected => 'Nenhuma alteração detectada';
 
   @override
   String get enterMatchData => 'Insira os dados para corresponder';
+
+  @override
+  String get modifyRequestHeader => 'Modificar cabeçalho';
+
+  @override
+  String get headerName => 'Nome do cabeçalho';
+
+  @override
+  String get headerValue => 'Valor do cabeçalho';
+
+  @override
+  String get deleteHeaderConfirm => 'Deseja excluir o cabeçalho da requisição?';
+
+  @override
+  String get sequence => 'Todas as requisições';
 
   @override
   String get domainList => 'Lista de domínios';
@@ -1938,10 +2048,23 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get appWhitelist => 'Lista branca de apps';
 
   @override
+  String get appWhitelistDescribe =>
+      'Apenas apps da lista branca serão proxyados. Ao ativar, a lista negra fica inválida';
+
+  @override
   String get appBlacklist => 'Lista negra de apps';
 
   @override
   String get scanCode => 'Escanear código';
+
+  @override
+  String get addBlacklist => 'Adicionar à lista negra do proxy';
+
+  @override
+  String get addWhitelist => 'Adicionar à lista branca do proxy';
+
+  @override
+  String get deleteWhitelist => 'Remover da lista branca do proxy';
 
   @override
   String domainListSubtitle(Object count, Object time) {
@@ -2014,6 +2137,9 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get repeatDelay => 'Atraso(ms)';
 
   @override
+  String get scheduleTime => 'Horário agendado';
+
+  @override
   String get fixed => 'Fixo';
 
   @override
@@ -2044,7 +2170,19 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get search => 'Buscar';
 
   @override
+  String get clearSearch => 'Limpar busca';
+
+  @override
+  String get requestType => 'Tipo de requisição';
+
+  @override
   String get keyword => 'Palavra-chave';
+
+  @override
+  String get keywordSearchScope => 'Escopo da busca por palavra-chave: ';
+
+  @override
+  String get favorite => 'Favoritar';
 
   @override
   String get deleteFavorite => 'Remover favorito';
@@ -2057,6 +2195,20 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get historyRecord => 'Histórico';
+
+  @override
+  String get historyCacheTime => 'Tempo de cache';
+
+  @override
+  String get historyManualSave => 'Salvar manualmente';
+
+  @override
+  String historyDay(Object day) {
+    return '$day dias';
+  }
+
+  @override
+  String get historyForever => 'Para sempre';
 
   @override
   String historyRecordTitle(Object length, Object name) {
@@ -2075,6 +2227,9 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get historyUnSave => 'O registro atual não está salvo';
 
   @override
+  String get historyDeleteConfirm => 'Deseja excluir este histórico?';
+
+  @override
   String get requestEdit => 'Editar e enviar';
 
   @override
@@ -2084,10 +2239,25 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get requestBody => 'Corpo da requisição';
 
   @override
+  String get queryParams => 'Parâmetros da URL';
+
+  @override
+  String get path => 'Caminho';
+
+  @override
+  String get requestCookies => 'Cookies da requisição';
+
+  @override
+  String get responseCookies => 'Cookies da resposta';
+
+  @override
   String get responseBody => 'Corpo da resposta';
 
   @override
   String get requestRewrite => 'Reescrita de requisições';
+
+  @override
+  String get newWindow => 'Nova janela';
 
   @override
   String get httpRequest => 'Requisição HTTP';
@@ -2100,6 +2270,13 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get installCaLocal => 'Instalar certificado no computador';
+
+  @override
+  String get downloadRootCa => 'Baixar certificado';
+
+  @override
+  String get downloadRootCaNote =>
+      'Nota: se o navegador padrão não for o Safari, clique nesta linha para copiar o link e cole-o no Safari';
 
   @override
   String get generateCA => 'Gerar novo certificado raiz';
@@ -2120,6 +2297,30 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get importCaP12 => 'Importar certificado raiz (.p12)';
 
   @override
+  String get clientCertificate => 'Certificado de cliente (mTLS)';
+
+  @override
+  String get legacyCaChainAuto => 'Automática (conforme o cliente)';
+
+  @override
+  String get legacyCaChainAutoShort => 'Automática';
+
+  @override
+  String get legacyCaChainOff => 'Desativada';
+
+  @override
+  String get legacyCaChainTitle => 'Cadeia de assinatura';
+
+  @override
+  String get importClientCert => 'Importar certificado de cliente (.p12)';
+
+  @override
+  String get expires => 'Expira em';
+
+  @override
+  String get expired => 'Expirado';
+
+  @override
   String get trustCa => 'Confiar no certificado';
 
   @override
@@ -2138,19 +2339,101 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get trustCaDescribe => 'Confiar no certificado nas configurações do sistema';
 
   @override
+  String get androidRoot => 'Certificado do sistema (dispositivo com ROOT)';
+
+  @override
+  String get androidRootMagisk =>
+      'Módulo Magisk: \nEm dispositivos Android com ROOT, é possível usar o módulo Magisk ProxyPinCA, que instala o certificado do sistema. Depois de instalar e reiniciar o celular, verifique se há um certificado ProxyPinCA entre os certificados do sistema. Se houver, o certificado foi instalado com sucesso.';
+
+  @override
+  String androidRootRename(Object name) {
+    return 'Se o módulo não funcionar, instale o certificado raiz do sistema seguindo um tutorial online e dê a ele o nome $name';
+  }
+
+  @override
+  String get androidRootCADownload => 'Baixar certificado do sistema (.0)';
+
+  @override
+  String get androidUserCA => 'Certificado do usuário';
+
+  @override
+  String get androidUserCATips => 'Dica: no Android 7+, muitos apps não confiam em certificados do usuário';
+
+  @override
+  String get androidUserCAInstall =>
+      'Abra Configurações -> Segurança -> Criptografia e credenciais -> Instalar certificado -> Certificado de CA';
+
+  @override
+  String get androidUserXposed =>
+      'Recomenda-se usar o módulo Xposed para a captura de pacotes (não precisa de ROOT); clique para ver a wiki';
+
+  @override
+  String get configWifiProxy => 'Configurar o proxy Wi-Fi do celular';
+
+  @override
+  String get caInstallGuide => 'Guia de instalação do certificado';
+
+  @override
+  String get caAndroidBrowser => 'No dispositivo Android, abra no navegador Google:';
+
+  @override
+  String get caIosBrowser => 'No dispositivo iOS, abra no Safari:';
+
+  @override
   String get localIP => 'IP local';
 
   @override
   String get mobileScan => 'Configurar proxy Wi‑Fi ou escanear com o app';
 
   @override
+  String get decode => 'Decodificar';
+
+  @override
+  String get encodeInput => 'Insira o conteúdo a converter';
+
+  @override
+  String get encodeResult => 'Resultado da conversão';
+
+  @override
+  String get encodeFail => 'Falha na codificação';
+
+  @override
+  String get decodeFail => 'Falha na decodificação';
+
+  @override
+  String get shareUrl => 'Compartilhar URL da requisição';
+
+  @override
+  String get shareCurl => 'Compartilhar requisição cURL';
+
+  @override
+  String get requestResponse => 'Requisição e resposta';
+
+  @override
+  String get captureDetail => 'Detalhes da captura';
+
+  @override
   String get proxyPinSoftware => 'Software de captura de tráfego open-source ProxyPin';
+
+  @override
+  String get prompt => 'Aviso';
+
+  @override
+  String get curlSchemeRequest => 'Formato cURL reconhecido. Deseja convertê-lo em uma requisição HTTP?';
 
   @override
   String get appExitTips => 'Pressione novamente para sair';
 
   @override
   String get remoteConnectDisconnect => 'Erro ao verificar conexão remota, desconectado';
+
+  @override
+  String get connect => 'Conectar';
+
+  @override
+  String remoteConnected(Object os) {
+    return 'Conectado a $os, o tráfego será encaminhado para $os';
+  }
 
   @override
   String get remoteConnectForward => 'Conexão remota, encaminhando requisições para outro dispositivo';
@@ -2174,6 +2457,9 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get ipLayerProxyDesc => 'Pode capturar requisições de apps Flutter; estabilidade limitada.';
 
   @override
+  String get inputAddress => 'Inserir endereço';
+
+  @override
   String get syncConfig => 'Sincronizar configuração';
 
   @override
@@ -2193,6 +2479,10 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get windowMode => 'Modo janela';
+
+  @override
+  String get windowModeSubTitle =>
+      'Com a captura ativada, exibe uma janela pequena quando o app vai para segundo plano';
 
   @override
   String get pipIcon => 'Ícone da janela';
@@ -2219,6 +2509,12 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get clearConfirmSubtitle => 'Mostrar confirmação antes de limpar capturas';
 
   @override
+  String get rememberSearch => 'Lembrar a última busca';
+
+  @override
+  String get rememberSearchSubtitle => 'Restaurar e aplicar a última busca ao iniciar';
+
+  @override
   String get unlimited => 'Ilimitado';
 
   @override
@@ -2239,6 +2535,11 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get mobileDisplayPacketCapture => 'Mostrar captura no móvel:';
+
+  @override
+  String proxyPortRepeat(Object port) {
+    return 'Falha ao iniciar; verifique se a porta $port já está em uso.';
+  }
 
   @override
   String get reset => 'Redefinir';
@@ -2275,6 +2576,15 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get material3 => 'Material 3';
 
   @override
+  String get autoRead => 'Marcar como lida automaticamente';
+
+  @override
+  String get highlight => 'Destacar';
+
+  @override
+  String get blue => 'Azul';
+
+  @override
   String get green => 'Verde';
 
   @override
@@ -2284,7 +2594,13 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get red => 'Vermelho';
 
   @override
+  String get pink => 'Rosa';
+
+  @override
   String get gray => 'Cinza';
+
+  @override
+  String get underline => 'Sublinhado';
 
   @override
   String get requestBlock => 'Bloqueio de requisição';
@@ -2293,13 +2609,99 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get other => 'Outros';
 
   @override
+  String get certHashName => 'Nome do hash da CA';
+
+  @override
+  String get certHashShort => 'Hash da CA';
+
+  @override
+  String get regExp => 'RegExp';
+
+  @override
   String get systemCertName => 'Nome do certificado do sistema';
+
+  @override
+  String get qrCode => 'Código QR';
+
+  @override
+  String get textDiff => 'Comparar textos';
+
+  @override
+  String get textEditor => 'Editor de texto';
+
+  @override
+  String get compare => 'Comparar';
+
+  @override
+  String get diffOriginal => 'Original';
+
+  @override
+  String get diffChanged => 'Alterado';
+
+  @override
+  String get diffIdentical => 'Os dois textos são idênticos';
+
+  @override
+  String diffSummary(int added, int removed) {
+    return '+$added −$removed';
+  }
+
+  @override
+  String get text => 'Texto';
+
+  @override
+  String get format => 'Formatar';
+
+  @override
+  String get compact => 'Compactar';
+
+  @override
+  String get wordWrap => 'Quebra de linha';
+
+  @override
+  String get scanQrCode => 'Escanear código QR';
+
+  @override
+  String get generateQrCode => 'Gerar';
+
+  @override
+  String get saveImage => 'Salvar imagem';
+
+  @override
+  String get selectImage => 'Selecionar imagem';
+
+  @override
+  String get inputContent => 'Inserir conteúdo';
+
+  @override
+  String get errorCorrectLevel => 'Correção de erros';
+
+  @override
+  String get output => 'Saída';
+
+  @override
+  String get timestamp => 'Timestamp';
+
+  @override
+  String get convert => 'Converter';
 
   @override
   String get time => 'Hora';
 
   @override
+  String get nowTimestamp => 'Timestamp atual';
+
+  @override
   String get hosts => 'Hosts';
+
+  @override
+  String get toAddress => 'Endereço de destino';
+
+  @override
+  String get encrypt => 'Criptografar';
+
+  @override
+  String get decrypt => 'Descriptografar';
 
   @override
   String get cipher => 'Cifra';
@@ -2311,7 +2713,40 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get appUpdateCheckVersion => 'Procurar atualizações';
 
   @override
+  String get appUpdateNotAvailableMsg => 'Você já está usando a versão mais recente';
+
+  @override
+  String get appUpdateDialogTitle => 'Atualização disponível';
+
+  @override
+  String get appUpdateUpdateMsg => 'Uma nova versão do ProxyPin está disponível. Deseja atualizar agora?';
+
+  @override
+  String get appUpdateCurrentVersionLbl => 'Versão atual';
+
+  @override
+  String get appUpdateNewVersionLbl => 'Nova versão';
+
+  @override
+  String get appUpdateUpdateNowBtnTxt => 'Atualizar agora';
+
+  @override
+  String get appUpdateLaterBtnTxt => 'Mais tarde';
+
+  @override
   String get appUpdateIgnoreBtnTxt => 'Ignorar';
+
+  @override
+  String get appUpdateInstallNow => 'Instalar agora';
+
+  @override
+  String get appUpdateRetry => 'Tentar novamente';
+
+  @override
+  String get appUpdateBackgroundDownload => 'Baixar em segundo plano';
+
+  @override
+  String get appUpdateOpenDownloadPage => 'Abrir página de download';
 
   @override
   String get requestMap => 'Mapeamento de requisições';
@@ -2320,7 +2755,13 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get requestMapDescribe => 'Não solicita serviços remotos; usa configuração ou script local para responder';
 
   @override
+  String get automatic => 'Automático';
+
+  @override
   String get manual => 'Manual';
+
+  @override
+  String get certNotInstalled => 'Certificado não instalado';
 
   @override
   String get openNewWindow => 'Abrir nova janela';
@@ -2338,10 +2779,38 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get sponsorAfdian => 'AFDIAN';
 
   @override
+  String get meshPinSubtitle => 'Rede mesh privada e área de trabalho remota entre os seus dispositivos';
+
+  @override
+  String get privacy => 'Privacidade';
+
+  @override
   String get privacyPolicy => 'Política de privacidade';
 
   @override
+  String get privacyContent =>
+      'Esta ferramenta de captura de pacotes de código aberto roda inteiramente no seu dispositivo. Ela não tem servidor de backend e não coleta, armazena nem envia dados pessoais. Todo o tráfego capturado é processado localmente e só é encaminhado quando você usa explicitamente o encaminhamento remoto. As permissões (por exemplo, rede, armazenamento e câmera para códigos QR) são usadas apenas para oferecer os recursos. Você pode auditar o comportamento no código-fonte público.';
+
+  @override
   String get requestCrypto => 'Criptografia de requisição';
+
+  @override
+  String get cryptoDecoded => 'Descriptografado';
+
+  @override
+  String get cryptoDecodeToggle => 'Descriptografar';
+
+  @override
+  String get optional => 'Opcional';
+
+  @override
+  String get cryptoRuleField => 'Nome do campo';
+
+  @override
+  String get cryptoIvPrefixLabel => 'Prefixo de IV';
+
+  @override
+  String get cryptoIvPrefixTooltip => 'Usar os primeiros N bytes do corpo da resposta como IV';
 
   @override
   String get local => 'Local';
@@ -2377,7 +2846,7 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get envUsageHint => 'Use %s em regras ou leia/escreva context.env em scripts.';
 
   @override
-  String get envInsertBuiltIn => 'Insert built-in variable';
+  String get envInsertBuiltIn => 'Inserir variável integrada';
 
   @override
   String get weakNetwork => 'Limitação de Rede';
@@ -2413,8 +2882,135 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get weakNetworkRules => 'Regras de URL';
 
   @override
+  String get mcpService => 'Servidor MCP';
+
+  @override
   String get mcpServiceDescribe =>
       'Inicia um servidor HTTP local para a comunicação do Model Context Protocol (MCP) com ferramentas de IA como o Claude.';
+
+  @override
+  String get mcpEnable => 'Habilitar servidor MCP';
+
+  @override
+  String get mcpPort => 'Porta';
+
+  @override
+  String get mcpConfig => 'Configuração do MCP';
+
+  @override
+  String get mcpRedact => 'Ocultar dados sensíveis antes de enviar à IA';
+
+  @override
+  String get mcpRedactDescribe =>
+      'Oculta automaticamente informações sensíveis antes de enviá-las a ferramentas de IA.';
+
+  @override
+  String mcpHintRun(String client) {
+    return 'Execute este comando no Terminal para adicionar o MCP do ProxyPin ao $client.';
+  }
+
+  @override
+  String get mcpAboutTitle => 'Sobre a integração MCP';
+
+  @override
+  String get mcpAboutText =>
+      'O MCP (Model Context Protocol) permite que assistentes de IA como o Claude interajam com o ProxyPin. A IA pode ler o tráfego HTTP capturado, criar regras de depuração (mapear para local, mapear para remoto, pontos de interrupção) e ajudar a analisar problemas de rede.';
+
+  @override
+  String get mcpLearnMore => 'Saiba mais sobre o MCP';
+
+  @override
+  String get mcpEndpoint => 'Endpoint do MCP';
+
+  @override
+  String get mcpListenAddress => 'Endereço de escuta';
+
+  @override
+  String get mcpListenAddressDescribe =>
+      '127.0.0.1 permite apenas clientes neste dispositivo; 0.0.0.0 permite clientes neste dispositivo e na rede local.';
+
+  @override
+  String get mcpPortInvalid => 'Insira uma porta válida entre 1024 e 65535';
+
+  @override
+  String get mcpAccessToken => 'Token de acesso';
+
+  @override
+  String get mcpAuthEnabledDescribe =>
+      'Quando desativado, os clientes podem se conectar sem credenciais. Desative apenas em um dispositivo ou rede confiável.';
+
+  @override
+  String get mcpLanGuide =>
+      'Mantenha este celular e o computador na mesma rede Wi-Fi. Depois, execute um dos comandos abaixo no terminal do computador ou cole a configuração nas configurações de MCP do seu cliente de IA.';
+
+  @override
+  String get mcpLanTokenNote =>
+      'O token dá acesso total às ferramentas MCP. Toque no botão de atualizar ao lado do token para revogá-lo e gerar um novo.';
+
+  @override
+  String get mcpOtherClients => 'Outros clientes de IA';
+
+  @override
+  String get mcpOtherClientsHint =>
+      'Configuração Streamable HTTP universal para Cursor, Cline, Gemini CLI, Cherry Studio, VS Code Copilot e outros clientes MCP. Cole a URL e o Bearer token, ou o JSON completo, nas configurações de MCP do cliente.';
+
+  @override
+  String get mcpOneClick => 'Configuração com um clique no computador';
+
+  @override
+  String get mcpOneClickHint =>
+      'Copie o comando correspondente e execute-o no computador: Terminal no macOS/Linux, PowerShell no Windows. Ele detecta automaticamente os clientes de IA instalados (Claude Code, Codex, Cursor, Gemini CLI) e os configura via Wi-Fi.';
+
+  @override
+  String get mcpRegenerateToken => 'Redefinir token';
+
+  @override
+  String get statusRunning => 'Em execução';
+
+  @override
+  String get statusStopped => 'Parado';
+
+  @override
+  String get mcpHintTerminal => 'Copie e execute no terminal.';
+
+  @override
+  String get mcpHintJson => 'Cole nas configurações de MCP do seu cliente.';
+
+  @override
+  String get mcpHintCopilot => 'Cole no settings.json do VS Code → mcp.servers.';
+
+  @override
+  String get mcpHintLingma =>
+      'Tongyi Lingma IDE → Perfil → Configurações → Serviço MCP → Adicionar manualmente (tipo HTTP/URL).';
+
+  @override
+  String get mcpHintCherry => 'Cherry Studio → Configurações → Servidores MCP → Adicionar.';
+
+  @override
+  String get mcpHintDoubao => 'MarsCode IDE → Configurações → MCP → Adicionar (tipo HTTP/URL).';
+
+  @override
+  String get mcpSetup => 'Configurar automaticamente';
+
+  @override
+  String get mcpStartChat => 'Iniciar conversa';
+
+  @override
+  String get mcpSetupDone => 'Configurado. Reinicie o cliente de IA para aplicar.';
+
+  @override
+  String get mcpSetupFail => 'Falha na configuração: ';
+
+  @override
+  String mcpCliMissing(Object cli) {
+    return 'CLI $cli não encontrada no PATH. Use \"Executar no terminal\".';
+  }
+
+  @override
+  String get mcpUnsupported => 'Este cliente não oferece configuração automática; configure-o manualmente.';
+
+  @override
+  String get mcpStartFailed => 'Falha ao iniciar o serviço MCP';
 
   @override
   String get replayTasks => 'Tarefas de repetição';
@@ -2439,6 +3035,77 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get overview => 'Visão geral';
+
+  @override
+  String get network => 'Rede';
+
+  @override
+  String get trafficControl => 'Controle de tráfego';
+
+  @override
+  String get rulesPageHint => 'Clique em uma linha para abrir a janela correspondente';
+
+  @override
+  String get notEnabled => 'Não ativado';
+
+  @override
+  String statusEnabledRules(int count) {
+    return 'Ativado · $count regras';
+  }
+
+  @override
+  String statusEnabledScripts(int count) {
+    return 'Ativado · $count scripts';
+  }
+
+  @override
+  String rulesCount(int count) {
+    return '$count regras';
+  }
+
+  @override
+  String scriptsCount(int count) {
+    return '$count scripts';
+  }
+
+  @override
+  String get requestBlockDesc => 'Bloquear requisições correspondentes, desconectando ou retornando um erro';
+
+  @override
+  String get requestRewriteDesc => 'Reescrever linha, cabeçalhos e corpo de requisições e respostas por regra';
+
+  @override
+  String get requestMapDesc => 'Mapear requisições para um arquivo local ou uma URL remota';
+
+  @override
+  String get requestCryptoDesc => 'Criptografar ou descriptografar o corpo de requisições e respostas';
+
+  @override
+  String get scriptDesc => 'Tratar requisições e respostas com JavaScript';
+
+  @override
+  String get breakpointDesc => 'Interceptar requisições e respostas, modificar e retomar';
+
+  @override
+  String get allFunctions => 'Todas as funções';
+
+  @override
+  String get customizeToolbar => 'Personalizar barra de ferramentas';
+
+  @override
+  String get restoreDefaults => 'Restaurar padrões';
+
+  @override
+  String get pinnedDragSort => 'Fixadas (arraste para reordenar)';
+
+  @override
+  String get pinToolsHint => 'Todas as ferramentas (toque em + para fixar na barra)';
+
+  @override
+  String get image => 'Imagem';
+
+  @override
+  String get filtered => 'Filtrado';
 
   @override
   String get timeFormat => 'Formato da hora';
