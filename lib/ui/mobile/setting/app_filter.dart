@@ -14,40 +14,83 @@
  * limitations under the License.
  */
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:proxypin/l10n/app_localizations.dart';
 import 'package:proxypin/native/installed_apps.dart';
 import 'package:proxypin/native/vpn.dart';
 import 'package:proxypin/network/bin/configuration.dart';
 import 'package:proxypin/network/bin/server.dart';
 import 'package:proxypin/ui/component/widgets.dart';
-import 'package:proxypin/utils/task.dart';
+
+///应用过滤名单类型
+enum _AppFilterMode { whitelist, blacklist }
 
 ///应用白名单 目前只支持安卓 ios没办法获取安装的列表
 ///@author wang
-class AppWhitelist extends StatefulWidget {
+class AppWhitelist extends StatelessWidget {
   final ProxyServer proxyServer;
 
   const AppWhitelist({super.key, required this.proxyServer});
 
   @override
-  State<AppWhitelist> createState() => _AppWhitelistState();
+  Widget build(BuildContext context) {
+    return _AppSwitchListPage(proxyServer: proxyServer, mode: _AppFilterMode.whitelist);
+  }
 }
 
-class _AppWhitelistState extends State<AppWhitelist> {
-  late Configuration configuration;
+///应用黑名单
+class AppBlacklist extends StatelessWidget {
+  final ProxyServer proxyServer;
+
+  const AppBlacklist({super.key, required this.proxyServer});
+
+  @override
+  Widget build(BuildContext context) {
+    return _AppSwitchListPage(proxyServer: proxyServer, mode: _AppFilterMode.blacklist);
+  }
+}
+
+///应用名单统一页面：列出全部已安装应用，每行独立开关，打开即加入白/黑名单。
+class _AppSwitchListPage extends StatefulWidget {
+  final ProxyServer proxyServer;
+  final _AppFilterMode mode;
+
+  const _AppSwitchListPage({required this.proxyServer, required this.mode});
+
+  @override
+  State<_AppSwitchListPage> createState() => _AppSwitchListPageState();
+}
+
+class _AppSwitchListPageState extends State<_AppSwitchListPage> {
+  /// 包名 -> 图标 Future，滚动复用时避免重复请求原生侧；
+  /// 实例级缓存，页面销毁即释放其中持有的图标字节。
+  final Map<String, Future<AppInfo>> iconFutureCache = {};
+
+  late final Configuration configuration = widget.proxyServer.configuration;
+  late final bool isWhitelist = widget.mode == _AppFilterMode.whitelist;
 
   bool changed = false;
   bool isLoading = true;
   bool appsLoaded = false;
+  bool showSystemApps = false;
+  bool loadError = false;
+  String? keyword;
   List<AppInfo> appInfoList = [];
 
+  /// 加载请求序号，快速切换「显示系统应用」时只接受最后一次结果，避免乱序覆盖。
+  int _loadSeq = 0;
+
   AppLocalizations get localizations => AppLocalizations.of(context)!;
+
+  /// 当前模式对应的包名列表（黑名单惰性初始化）
+  List<String> get selectedPackages =>
+      isWhitelist ? configuration.appWhitelist : configuration.appBlacklist!;
 
   @override
   void initState() {
     super.initState();
-    configuration = widget.proxyServer.configuration;
+    if (!isWhitelist) {
+      configuration.appBlacklist ??= <String>[];
+    }
   }
 
   @override
@@ -59,25 +102,43 @@ class _AppWhitelistState extends State<AppWhitelist> {
     }
   }
 
-  void _loadApps() async {
+  /// 加载已安装应用，并合并名单中存在但当前安装列表缺失的包（系统应用被过滤或已卸载），
+  /// 否则这些已选项会从页面消失、无法关闭。
+  Future<void> _loadApps() async {
+    final int seq = ++_loadSeq;
     bool isCN = Localizations.localeOf(context) == const Locale.fromSubtags(languageCode: 'zh');
-    var futures = <Future<AppInfo>>[];
-    for (var element in configuration.appWhitelist) {
-      futures.add(InstalledApps.getAppInfo(element).catchError((e) {
-        return AppInfo(name: isCN ? "未知应用" : "Unknown app", packageName: element, inValid: true);
-      }));
-    }
-    var list = await Future.wait(futures);
-    if (mounted) {
+    try {
+      final installed = await InstalledApps.getInstalledApps(false, includeSystemApps: showSystemApps);
+      final installedPackages = installed.map((app) => app.packageName).toSet();
+
+      final missingPackages =
+          selectedPackages.where((packageName) => !installedPackages.contains(packageName)).toList();
+      final missingApps = await Future.wait(missingPackages.map((packageName) => InstalledApps.getAppInfo(packageName)
+          .catchError((e) =>
+              AppInfo(name: isCN ? "未知应用" : "Unknown app", packageName: packageName, inValid: true))));
+
+      // 期间又发起了更新的请求，丢弃本次过期结果。
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
-        appInfoList = list;
+        appInfoList = [...installed, ...missingApps];
         isLoading = false;
+        loadError = false;
+      });
+    } catch (e) {
+      if (!mounted || seq != _loadSeq) return;
+      setState(() {
+        isLoading = false;
+        // 已有列表时（如后台刷新失败）保留旧数据，仅首次加载才展示整页错误。
+        loadError = appInfoList.isEmpty;
       });
     }
   }
 
   @override
   void dispose() {
+    // 使在途加载/图标回调失效，避免销毁后 setState。
+    _loadSeq++;
+    iconFutureCache.clear();
     if (changed) {
       configuration.flushConfig();
       if (Vpn.isVpnStarted) {
@@ -85,6 +146,60 @@ class _AppWhitelistState extends State<AppWhitelist> {
       }
     }
     super.dispose();
+  }
+
+  void _onToggle(AppInfo appInfo, bool value) {
+    final packageName = appInfo.packageName;
+    if (packageName == null) return;
+    setState(() {
+      if (value) {
+        if (!selectedPackages.contains(packageName)) {
+          selectedPackages.add(packageName);
+        }
+      } else {
+        selectedPackages.remove(packageName);
+      }
+      changed = true;
+    });
+  }
+
+  void _clearInvalidApps() {
+    if (selectedPackages.isEmpty) return;
+    setState(() {
+      appInfoList.removeWhere((appInfo) {
+        if (appInfo.inValid == true) {
+          selectedPackages.remove(appInfo.packageName);
+          return true;
+        }
+        return false;
+      });
+      changed = true;
+    });
+  }
+
+  void _toggleSystemApps() {
+    // 保留当前列表，新数据返回后整体替换；序号机制保证快速连点只采用最后一次结果。
+    setState(() => showSystemApps = !showSystemApps);
+    _loadApps();
+  }
+
+  void _retry() {
+    setState(() {
+      isLoading = true;
+      loadError = false;
+    });
+    _loadApps();
+  }
+
+  List<AppInfo> _visibleApps() {
+    if (keyword == null || keyword!.trim().isEmpty) {
+      return appInfoList;
+    }
+    return appInfoList
+        .where((element) =>
+            (element.name ?? "").toLowerCase().contains(keyword!) ||
+            (element.packageName ?? "").toLowerCase().contains(keyword!))
+        .toList();
   }
 
   @override
@@ -93,361 +208,133 @@ class _AppWhitelistState extends State<AppWhitelist> {
 
     return Scaffold(
         appBar: AppBar(
-          title: Text(localizations.appWhitelist, style: const TextStyle(fontSize: 16)),
+          title: Text(isWhitelist ? localizations.appWhitelist : localizations.appBlacklist,
+              style: const TextStyle(fontSize: 16)),
+          bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(56),
+              child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: TextField(
+                    decoration: InputDecoration(
+                      hintText: isCN ? "请输入应用名或包名" : "Please enter the application or package name",
+                      border: InputBorder.none,
+                      hintStyle: TextStyle(color: Colors.grey.shade500),
+                      suffixIcon: IconButton(
+                        color: showSystemApps ? Theme.of(context).colorScheme.primary : null,
+                        icon: const Icon(Icons.visibility_outlined),
+                        tooltip: isCN ? "显示系统应用" : "Show system apps",
+                        onPressed: _toggleSystemApps,
+                      ),
+                    ),
+                    onChanged: (String value) {
+                      keyword = value.toLowerCase();
+                      setState(() {});
+                    },
+                  ))),
           actions: [
             IconButton(
-              icon: const Icon(Icons.add),
-              onPressed: () async {
-                final packageName = await Navigator.of(context).push(MaterialPageRoute(
-                  builder: (context) => InstalledAppsWidget(addedList: appInfoList),
-                ));
-                if (!context.mounted) return;
-                if (packageName != null && !configuration.appWhitelist.contains(packageName)) {
-                  configuration.appWhitelist.add(packageName);
-                  changed = true;
-                  bool isCN = Localizations.localeOf(context) == const Locale.fromSubtags(languageCode: 'zh');
-                  var newApp = await InstalledApps.getAppInfo(packageName).catchError((e) {
-                    return AppInfo(name: isCN ? "未知应用" : "Unknown app", packageName: packageName, inValid: true);
-                  });
-                  if (mounted) {
-                    setState(() => appInfoList.add(newApp));
-                  }
-                }
-              },
-            ),
-            IconButton(
               tooltip: isCN ? '清除失效应用' : 'clear invalid apps',
-              onPressed: () {
-                if (configuration.appWhitelist.isEmpty) return;
-                setState(() {
-                  appInfoList.removeWhere((appInfo) {
-                    if (appInfo.inValid == true) {
-                      configuration.appWhitelist.remove(appInfo.packageName);
-                      return true;
-                    }
-                    return false;
-                  });
-                  changed = true;
-                });
-              },
+              onPressed: _clearInvalidApps,
               icon: const Icon(Icons.cleaning_services_outlined),
             ),
           ],
         ),
         body: Column(children: [
-          const SizedBox(height: 5),
-          SwitchWidget(
-              value: configuration.appWhitelistEnabled,
-              title: localizations.enable,
-              subtitle: localizations.appWhitelistDescribe,
-              onChanged: (val) {
-                changed = true;
-                configuration.appWhitelistEnabled = val;
-                configuration.flushConfig();
-              }),
-          const SizedBox(height: 5),
+          if (isWhitelist) ...[
+            const SizedBox(height: 5),
+            SwitchWidget(
+                value: configuration.appWhitelistEnabled,
+                title: localizations.enable,
+                subtitle: localizations.appWhitelistDescribe,
+                onChanged: (val) {
+                  changed = true;
+                  configuration.appWhitelistEnabled = val;
+                  configuration.flushConfig();
+                }),
+            if (configuration.appWhitelist.isEmpty)
+              Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                          isCN
+                              ? "未设置白名单应用时会对所有应用抓包"
+                              : "When no whitelist application is set, all applications will be captured",
+                          style: const TextStyle(color: Colors.grey, fontSize: 12)))),
+          ],
           Expanded(
-              child: isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : appInfoList.isEmpty
-                      ? Center(
-                          child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 15),
-                              child: Text(
-                                  isCN
-                                      ? "未设置白名单应用时会对所有应用抓包"
-                                      : "When no whitelist application is set, all applications will be captured",
-                                  style: const TextStyle(color: Colors.grey))),
-                        )
-                      : ListView.builder(
-                          itemCount: appInfoList.length,
-                          itemBuilder: (BuildContext context, int index) {
-                            AppInfo appInfo = appInfoList[index];
-                            return ListTile(
-                              leading:
-                                  appInfo.icon == null ? const Icon(Icons.question_mark) : Image.memory(appInfo.icon!),
-                              title: Text(appInfo.name ?? ""),
-                              subtitle: Text(appInfo.packageName ?? ""),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.delete),
-                                onPressed: () {
-                                  setState(() {
-                                    configuration.appWhitelist.remove(appInfo.packageName);
-                                    appInfoList.remove(appInfo);
-                                    changed = true;
-                                  });
-                                },
-                              ),
-                            );
-                          })),
+              child: RefreshIndicator(
+            onRefresh: _loadApps,
+            // 始终保留可滚动后代，使加载/出错/空态下也能下拉重试；
+            // 刷新时不替换整棵列表，避免丢失滚动位置。
+            child: _buildScrollBody(isCN),
+          )),
         ]));
   }
-}
 
-class AppBlacklist extends StatefulWidget {
-  final ProxyServer proxyServer;
-
-  const AppBlacklist({super.key, required this.proxyServer});
-
-  @override
-  State<AppBlacklist> createState() => _AppBlacklistState();
-}
-
-class _AppBlacklistState extends State<AppBlacklist> {
-  late Configuration configuration;
-
-  bool changed = false;
-  bool isLoading = true;
-  bool appsLoaded = false;
-  List<AppInfo> appInfoList = [];
-
-  AppLocalizations get localizations => AppLocalizations.of(context)!;
-
-  @override
-  void initState() {
-    super.initState();
-    configuration = widget.proxyServer.configuration;
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!appsLoaded) {
-      appsLoaded = true;
-      _loadApps();
+  Widget _buildScrollBody(bool isCN) {
+    if (isLoading && appInfoList.isEmpty) {
+      return ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [SizedBox(height: 240), Center(child: CircularProgressIndicator())]);
     }
-  }
 
-  void _loadApps() async {
-    bool isCN = Localizations.localeOf(context) == const Locale.fromSubtags(languageCode: 'zh');
-    var futures = <Future<AppInfo>>[];
-    for (var element in configuration.appBlacklist ?? []) {
-      futures.add(InstalledApps.getAppInfo(element).catchError((e) {
-        return AppInfo(name: isCN ? "未知应用" : "Unknown app", packageName: element, inValid: true);
-      }));
+    if (loadError && appInfoList.isEmpty) {
+      return ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+        const SizedBox(height: 200),
+        Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.error_outline, color: Colors.grey, size: 40),
+          const SizedBox(height: 8),
+          Text(isCN ? "应用列表加载失败" : "Failed to load applications",
+              style: const TextStyle(color: Colors.grey)),
+          TextButton(onPressed: _retry, child: Text(localizations.refresh)),
+        ]))
+      ]);
     }
-    var list = await Future.wait(futures);
-    if (mounted) {
-      setState(() {
-        appInfoList = list;
-        isLoading = false;
-      });
-    }
-  }
 
-  @override
-  void dispose() {
-    if (changed) {
-      configuration.flushConfig();
-      if (Vpn.isVpnStarted) {
-        Vpn.restartVpn("127.0.0.1", widget.proxyServer.port, configuration);
-      }
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    bool isCN = Localizations.localeOf(context) == const Locale.fromSubtags(languageCode: 'zh');
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(localizations.appBlacklist, style: const TextStyle(fontSize: 16)),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: () async {
-              final packageName = await Navigator.of(context).push(MaterialPageRoute(
-                builder: (context) => InstalledAppsWidget(addedList: appInfoList),
-              ));
-              if (!context.mounted) return;
-              if (packageName != null && configuration.appBlacklist?.contains(packageName) != true) {
-                configuration.appBlacklist ??= [];
-                configuration.appBlacklist?.add(packageName);
-                changed = true;
-                bool isCN = Localizations.localeOf(context) == const Locale.fromSubtags(languageCode: 'zh');
-                var newApp = await InstalledApps.getAppInfo(packageName).catchError((e) {
-                  return AppInfo(name: isCN ? "未知应用" : "Unknown app", packageName: packageName, inValid: true);
-                });
-                if (mounted) {
-                  setState(() => appInfoList.add(newApp));
-                }
-              }
-            },
-          ),
-          IconButton(
-            tooltip: isCN ? '清除失效应用' : 'clear invalid apps',
-            onPressed: () {
-              if (configuration.appBlacklist?.isEmpty == true) return;
-              setState(() {
-                appInfoList.removeWhere((appInfo) {
-                  if (appInfo.inValid == true) {
-                    configuration.appBlacklist?.remove(appInfo.packageName);
-                    return true;
-                  }
-                  return false;
-                });
-                changed = true;
-              });
-            },
-            icon: const Icon(Icons.cleaning_services_outlined),
-          ),
-        ],
-      ),
-      body: isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : appInfoList.isEmpty
-              ? Center(
-                  child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 15),
-                      child: Text(localizations.emptyData, style: const TextStyle(color: Colors.grey))),
-                )
-              : ListView.builder(
-                  itemCount: appInfoList.length,
-                  itemBuilder: (BuildContext context, int index) {
-                    AppInfo appInfo = appInfoList[index];
-                    return ListTile(
-                      leading: appInfo.icon == null ? const Icon(Icons.question_mark) : Image.memory(appInfo.icon!),
-                      title: Text(appInfo.name ?? ""),
-                      subtitle: Text(appInfo.packageName ?? ""),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete),
-                        onPressed: () {
-                          setState(() {
-                            configuration.appBlacklist?.remove(appInfo.packageName);
-                            appInfoList.remove(appInfo);
-                            changed = true;
-                          });
-                        },
-                      ),
-                    );
-                  }),
-    );
-  }
-}
-
-///已安装的app列表
-class InstalledAppsWidget extends StatefulWidget {
-  const InstalledAppsWidget({
-    super.key,
-    required this.addedList,
-  });
-
-  final List<AppInfo> addedList;
-
-  @override
-  State<InstalledAppsWidget> createState() => _InstalledAppsWidgetState();
-}
-
-class _InstalledAppsWidgetState extends State<InstalledAppsWidget> {
-  static List<AppInfo>? apps;
-  static bool includeSystemApps = false;
-  static final Map<String, Future<AppInfo>> _iconFutureCache = {};
-
-  RxBool loading = false.obs;
-
-  String? keyword;
-
-  @override
-  void initState() {
-    super.initState();
-    DelayedTask().cancel("InstalledAppsWidget_release");
-    if (apps != null) {
-      return;
-    }
-    refreshApps();
-  }
-
-  @override
-  void dispose() {
-    DelayedTask().debounce("InstalledAppsWidget_release", const Duration(seconds: 60), () {
-      apps = null;
-      includeSystemApps = false;
-      _iconFutureCache.clear();
-    });
-    super.dispose();
-  }
-
-  void refreshApps() async {
-    try {
-      loading.value = true;
-      apps = await InstalledApps.getInstalledApps(false, includeSystemApps: includeSystemApps);
-    } finally {
-      loading.value = false;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    bool isCN = Localizations.localeOf(context) == const Locale.fromSubtags(languageCode: 'zh');
-
-    return Scaffold(
-      appBar: AppBar(
-        title: TextField(
-          decoration: InputDecoration(
-            hintText: isCN ? "请输入应用名或包名" : "Please enter the application or package name",
-            border: InputBorder.none,
-            hintStyle: TextStyle(color: Colors.grey.shade500),
-            suffixIcon: IconButton(
-              color: includeSystemApps ? Theme.of(context).colorScheme.primary : null,
-              icon: const Icon(Icons.visibility_outlined),
-              tooltip: isCN ? "显示系统应用" : "Show system apps",
-              onPressed: () {
-                setState(() {
-                  includeSystemApps = !includeSystemApps;
-                });
-                refreshApps();
-              },
-            ),
-          ),
-          onChanged: (String value) {
-            keyword = value.toLowerCase();
-            setState(() {});
-          },
-        ),
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          refreshApps();
-        },
-        child: Obx(() => loading.value
-            ? const Center(
-                child: CircularProgressIndicator(),
-              )
-            : buildAppListView()),
-      ),
-    );
-  }
-
-  ListView buildAppListView() {
-    if (apps == null) {
-      return ListView();
-    }
-    List<AppInfo> appInfoList = apps!;
-    appInfoList = appInfoList.toSet().difference(widget.addedList.toSet()).toList();
-    if (keyword != null && keyword!.trim().isNotEmpty) {
-      appInfoList = appInfoList
-          .where((element) =>
-              element.name!.toLowerCase().contains(keyword!) || element.packageName!.toLowerCase().contains(keyword!))
-          .toList();
+    final visibleApps = _visibleApps();
+    if (visibleApps.isEmpty) {
+      return ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            const SizedBox(height: 240),
+            Center(
+                child: Text(
+                    keyword != null && keyword!.trim().isNotEmpty
+                        ? (isCN ? "无匹配应用" : "No matching applications")
+                        : localizations.emptyData,
+                    style: const TextStyle(color: Colors.grey)))
+          ]);
     }
 
     return ListView.builder(
-        itemCount: appInfoList.length,
-        itemBuilder: (BuildContext context, int index) {
-          AppInfo appInfo = appInfoList[index];
-          return ListTile(
-            leading: _buildAppIcon(appInfo),
-            title: Text(appInfo.name ?? ""),
-            subtitle: Text(appInfo.packageName ?? ""),
-            onTap: () async {
-              Navigator.of(context).pop(appInfo.packageName);
-            },
-          );
-        });
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: visibleApps.length,
+      itemBuilder: (BuildContext context, int index) {
+        AppInfo appInfo = visibleApps[index];
+        final packageName = appInfo.packageName;
+        return SwitchListTile(
+          secondary: _AppIcon(appInfo: appInfo, iconCache: iconFutureCache),
+          title: Text(appInfo.name ?? ""),
+          subtitle: Text(packageName ?? ""),
+          value: packageName != null && selectedPackages.contains(packageName),
+          onChanged: (value) => _onToggle(appInfo, value),
+        );
+      },
+    );
   }
+}
 
-  Widget _buildAppIcon(AppInfo appInfo) {
+/// 应用图标：优先使用列表已携带的图标，否则按包名惰性拉取并缓存。
+class _AppIcon extends StatelessWidget {
+  final AppInfo appInfo;
+  final Map<String, Future<AppInfo>> iconCache;
+
+  const _AppIcon({required this.appInfo, required this.iconCache});
+
+  @override
+  Widget build(BuildContext context) {
     final icon = appInfo.icon;
     if (icon != null && icon.isNotEmpty) {
       return Image.memory(icon);
@@ -458,7 +345,7 @@ class _InstalledAppsWidgetState extends State<InstalledAppsWidget> {
       return const Icon(Icons.question_mark);
     }
 
-    final future = _iconFutureCache.putIfAbsent(
+    final future = iconCache.putIfAbsent(
       packageName,
       () => InstalledApps.getAppInfo(packageName),
     );
